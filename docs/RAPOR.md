@@ -161,14 +161,114 @@
 ---
 
 ## 3. Beyaz Kutu Test Sonuçları
-(JaCoCo ekran görüntüsü ve açıklama)
 
-- Branch Coverage: %
-- Statement Coverage: %
+Beyaz kutu testleri `src/test/java/tr/edu/sakarya/bil002/whitebox/AccountServiceWhiteBoxTest.java`
+dosyasındadır. Kapsama verisi JaCoCo ile ölçülmüştür (`mvn test`, rapor: `target/site/jacoco/index.html`);
+CSV çıktısı `docs/kapsama/jacoco.csv` olarak repoya eklenmiştir. Ekran görüntüleri aşağıdadır.
+
+**service paketi özeti** (0 / 48 dal kaçırıldı, %100):
+
+![JaCoCo service paketi kapsama özeti](img/jacoco-service.png)
+
+**AccountService metot bazında** (her metot %100 dal ve satır kapsamı):
+
+![JaCoCo AccountService metot bazlı kapsama](img/jacoco-accountservice.png)
+
+### 3.1 Kapsama sonuçları (`service` paketi)
+
+| Ölçüm | Kara kutu testleri sonrası | Beyaz kutu testleri sonrası (tüm testler) |
+|---|---|---|
+| **Dal kapsamı (Branch Coverage)** | %91,7 (44 / 48) | **%100 (48 / 48)** |
+| **Satır kapsamı (Statement Coverage)** | %98,3 (119 / 121) | **%100 (121 / 121)** |
+
+Hedef (dal kapsamı ≥ %80) kara kutu testleriyle zaten aşılmıştı. Beyaz kutu aşamasında kalan boşlukları
+kapatmak ve zamana/şansa bağlı kuralları sınamak için kod incelendi.
+
+**Kara kutu sonrasında kapsanmayan dallar ve nedenleri:**
+
+| Satır | Kapsanmayan | Neden kapsanmadı | Kapatan test |
+|---|---|---|---|
+| `AccountService:79` (`deposit`) | `amount == null` | Kara kutuda gereksinimden türeyen bir null tutar senaryosu yazılmamıştı | `deposit_nullTutar_reddedilmeli` |
+| `AccountService:95` (`withdraw`) | `amount == null` | Aynı | `withdraw_nullTutar_reddedilmeli` |
+| `AccountService:110` (`transfer`) | `amount == null` | Aynı | `transfer_nullTutar_reddedilmeli` |
+| `AccountService:216` (`checkDailyWithdrawalLimit`) | PREMIUM, toplam < 20.000 (limit altı) | Kara kutuda PREMIUM hesapta normal bir çekim denenmemişti | `withdraw_gunlukLimitKontrol_premium` |
+| `AccountService:62` (`findAccount`) | Metodun tamamı | Hiçbir kara kutu testi çağırmıyordu | `findAccount_mevcutHesap_doluDoner`, `findAccount_olmayanHesap_bosDoner` |
+| `AccountService:73` (`getAllAccounts`) | Metodun tamamı | Aynı | `getAllAccounts_yeniHesapListedeBulunur` |
+
+Şu an kapsanamayan dal yoktur.
+
+> **Önemli not:** %100 dal kapsamına rağmen kodda en az 13 hata bulunmaktadır. Kapsama yalnızca **var olan**
+> kodun çalıştırıldığını gösterir; **hiç yazılmamış kontrolleri** (örneğin hedef hesabın durumu, bakiye kontrolü
+> ya da tekrar dondurma engeli) göstermez. Bu yüzden kapsama tek başına kalite ölçüsü değildir.
+
+### 3.2 Metot – dal – test eşleşmesi
 
 | Metot | Dal (koşul) | Test Metodu | Kapsandı mı? |
-|-------|-------------|-------------|--------------|
-| | | | |
+|---|---|---|---|
+| `createAccount` | `ownerName == null` | `createAccount_gecersizAd_reddedilmeli` | ✔ |
+| `createAccount` | `ownerName.isBlank()` (boş ve boşluk) | `createAccount_gecersizAd_reddedilmeli` | ✔ |
+| `createAccount` | Tür STANDARD / PREMIUM geçerli | `createAccount_gecerliBilgiler_aktifVeNumaraliHesapUretir`, `deposit_premiumMaksimum_50000TL` | ✔ |
+| `createAccount` | Tür geçersiz (null, GOLD, küçük harf) | `createAccount_gecersizTur_reddedilmeli` | ✔ |
+| `createAccount` | `initialBalance == null` / `!= null` | `createAccount_bakiyeVerilmezse_sifirOlur`, `createAccount_gecerliBilgiler_...` | ✔ |
+| `findAccount` | Bulundu / bulunamadı | `findAccount_mevcutHesap_doluDoner`, `findAccount_olmayanHesap_bosDoner` | ✔ |
+| `getAccount` | Bulundu / `AccountNotFoundException` | `getAccount_olmayanHesap_bulunamadi`, `deposit_gecerliMiktar_basarili` | ✔ |
+| `getAllAccounts` | Liste dönüşü | `getAllAccounts_yeniHesapListedeBulunur` | ✔ |
+| `deposit` | `amount == null` | `deposit_nullTutar_reddedilmeli` | ✔ |
+| `deposit` | `amount < 0` doğru / yanlış | `deposit_negatifMiktar_reddedilmeli`, `deposit_gecerliMiktar_basarili` | ✔ |
+| `deposit` | Koşulun sınırı (`amount == 0`) | `deposit_sifirTL_sinirDegeri` (✘ H-02) | ✔ |
+| `deposit` → `requireActive` | ACTIVE / FROZEN / CLOSED | `deposit_gecerliMiktar_basarili`, `deposit_dondurulmusHesap_reddedilmeli`, `deposit_kapaliHesap_reddedilmeli` | ✔ |
+| `deposit` → `checkDepositLimit` | STANDARD / PREMIUM limiti | `deposit_standartMaksimum_10000TL`, `deposit_premiumMaksimum_50000TL` | ✔ |
+| `deposit` → `checkDepositLimit` | `amount > limit` doğru / yanlış | `deposit_standartMaksimumuAsan_10001TL`, `deposit_premiumMaksimumuAsan_50000_01TL` | ✔ |
+| `withdraw` | `amount == null` | `withdraw_nullTutar_reddedilmeli` | ✔ |
+| `withdraw` | `amount <= 0` doğru / yanlış | `withdraw_sifirTL_reddedilmeli`, `withdraw_negatifMiktar_reddedilmeli`, `withdraw_gecerliMiktar_basarili` | ✔ |
+| `withdraw` | Hesap durumu kontrolü | `withdraw_dondurulmusHesap_reddedilmeli` (✘ H-03: koda hiç yazılmamış) | ✔ (dal yok) |
+| `withdraw` → `ensureSufficientBalance` | `amount >= balance` doğru / yanlış | `withdraw_bakiyedenFazla_reddedilmeli`, `withdraw_tamBakiye_cekilebilmeli` (✘ H-11) | ✔ |
+| `withdraw` → `checkDailyWithdrawalLimit` | PREMIUM: `total >= 20000` doğru / yanlış | `gunlukLimit_premium_20000_01_reddedilmeli`, `withdraw_gunlukLimitKontrol_premium` | ✔ |
+| `withdraw` → `checkDailyWithdrawalLimit` | STANDARD: `total > 5000` doğru / yanlış | `gunlukLimit_standart_5000_01_reddedilmeli`, `gunlukLimit_standart_tam5000_cekilebilmeli` | ✔ |
+| `transfer` | `amount == null` | `transfer_nullTutar_reddedilmeli` | ✔ |
+| `transfer` | `amount <= 0` doğru / yanlış | `transfer_sifirTutar_reddedilmeli`, `transfer_negatifTutar_reddedilmeli`, `transfer_ikisiDeAktif_basarili` | ✔ |
+| `transfer` → `validateTransferParties` | Kaynak ACTIVE değil | `transfer_kaynakDondurulmus_reddedilmeli` | ✔ |
+| `transfer` → `validateTransferParties` | Hedef kontrolü | `transfer_hedefDondurulmus_reddedilmeli` (✘ H-04: koda hiç yazılmamış) | ✔ (dal yok) |
+| `transfer` | `source.getBalance() < amount` doğru / yanlış | `transfer_bakiyedenFazla_reddedilmeli`, `transfer_tamBakiye_aktarilabilmeli` | ✔ |
+| `transfer` | Aynı hesap kontrolü | `transfer_ayniHesap_reddedilmeli` (✘ H-05: koda hiç yazılmamış) | ✔ (dal yok) |
+| `freezeAccount` | `status == CLOSED` doğru / yanlış | `hesap_kapaliHesapDondurma_reddedilmeli`, `hesap_aktiftenDonduruldu` | ✔ |
+| `freezeAccount` | `status == FROZEN` kontrolü | `hesap_dondurulmusHesapTekrarDondurma_reddedilmeli` (✘ H-06: koda hiç yazılmamış) | ✔ (dal yok) |
+| `unfreezeAccount` | `status != FROZEN` doğru / yanlış | `hesap_aktifHesapDondurmaKaldirma_reddedilmeli`, `hesap_kapaliHesapYenidenAcilamaz`, `hesap_donduruldutanAktife` | ✔ |
+| `closeAccount` | `status == CLOSED` doğru / yanlış | `hesap_kapaliHesapTekrarKapatma_reddedilmeli`, `hesap_aktiftenKapali` | ✔ |
+| `closeAccount` | Bakiye kontrolü | `hesap_aktifHesapBakiyeliKapatma_reddedilmeli` (✘ H-07: koda hiç yazılmamış) | ✔ (dal yok) |
+| `calculateInterest` | Oran: PREMIUM (5) / STANDARD (3) | `calculateInterest_premiumHesap_dogruFaiz`, `calculateInterest_standartHesap_dogruFaiz` | ✔ |
+| `calculateInterest` | Hesap durumu (`requireActive`) | `interest_dondurulmusHesap_reddedilmeli`, `interest_kapaliHesap_reddedilmeli` | ✔ |
+| `calculateInterest` | Faiz hesabı (tamsayı bölmesi) | `calculateInterest_kucukBakiye_faizSifirOlmamali` (✘ H-08) | ✔ |
+| `getTransactionHistory` | Hesap var / yok | `history_enYeniIslemIlkSirada`, `history_olmayanHesap_bulunamadi` | ✔ |
+| `generateAccountNumber` | Benzersizlik kontrolü | `createAccount_ayniRastgeleSayiUretilirse_numaraCakismamali` (✘ H-13: koda hiç yazılmamış) | ✔ (dal yok) |
+| `TransactionService.record` | Kayıt oluşturma (her zaman SUCCESS) | `deposit_basarili_islemKaydiOlusur`, `withdraw_basarili_islemKaydiOlusur` | ✔ |
+| `TransactionService.getDailyWithdrawalTotal` | Tip ve durum filtresi | `getDailyWithdrawalTotal_yalnizBasariliCekimleriTopla`, `getDailyWithdrawalTotal_islemYoksa_sifir` | ✔ |
+| `TransactionService.getDailyWithdrawalTotal` | Tarih filtresi | `withdraw_dunkuCekimlerGunlukLimiteSayilmamali` (✘ H-12: koda hiç yazılmamış) | ✔ (dal yok) |
+
+### 3.3 Kod incelemesiyle bulunan kök nedenler
+
+Kod okunduktan sonra kara kutuda bulunan hataların nedenleri netleşti; iki yeni hata (H-12, H-13) bulundu.
+Kasıtlı hataların çoğu "yanlış yazılmış kontrol" (`<` yerine `<=`) ya da "hiç yazılmamış kontrol" biçimindedir.
+
+| Hata | Konum | Kök neden |
+|---|---|---|
+| H-01 | `TransactionService.record` (28–34) | Metot her zaman `TransactionStatus.SUCCESS` ile kayıt yazıyor; hiçbir yerde FAILED kaydı oluşturulmuyor |
+| H-02 | `AccountService.deposit` (79) | `amount < 0` yazılmış; olması gereken `amount <= 0` (`withdraw` 95. satırda doğru yazılmış) |
+| H-03 | `AccountService.withdraw` (93–106) | `requireActive(account)` çağrısı yok (`deposit` 82. satırda var) |
+| H-04 | `validateTransferParties` (193–197) | Yalnızca `source` kontrol ediliyor; `target` parametresi hiç kullanılmıyor |
+| H-05 | `AccountService.transfer` (109–130) | Kaynak ve hedef hesap numarasının eşitliği kontrol edilmiyor |
+| H-06 | `freezeAccount` (133–141) | Yalnızca CLOSED kontrol ediliyor; FROZEN kontrolü yok (R-5.1: hesap ACTIVE olmalı) |
+| H-07 | `closeAccount` (155–163) | Bakiyenin sıfır olması kontrol edilmiyor |
+| H-08 | `calculateInterest` (170–171) | `getBalance().longValue() * annualRate / 100 / 12`: bakiye tam sayıya çevriliyor ve tamsayı bölmesi yapılıyor; kuruş kısmı kayboluyor, yuvarlama da yok |
+| H-09 | `createAccount` (45–58) | `initialBalance` için negatiflik kontrolü yok |
+| H-10 | `checkDailyWithdrawalLimit` (216) | PREMIUM için `total >= limit` yazılmış; olması gereken `total > limit` (STANDARD 220. satırda `>` doğru) |
+| H-11 | `ensureSufficientBalance` (199–203) | `amount >= balance` yazılmış; olması gereken `amount > balance` |
+| H-12 | `TransactionService.getDailyWithdrawalTotal` (42–49) | Başarılı çekimler tarih filtresi olmadan toplanıyor; önceki günlerin çekimleri de limite sayılıyor |
+| H-13 | `generateAccountNumber` (226–229), `Account.accountNumber` | Numara rastgele üretiliyor, veritabanında var mı diye bakılmıyor; sütunda `unique` kısıtı da yok |
+
+> **Not:** H-05'te bakiyenin değişmemesi (kaynak ve hedef aynı hesap olduğunda düşme ve ekleme birbirini
+> götürür) bu kodla uyumludur. Eşzamanlı isteklerde bakiye tutarsızlığı (okuma-değiştirme-yazma, kilit yok)
+> ayrıca canlı serviste JMeter ile sınanacaktır (Bölüm 7).
 
 ---
 
@@ -230,9 +330,11 @@
 | H-09 | Negatif başlangıç bakiyesi ile hesap açılabiliyor | BVA, EP | Yüksek |
 | H-10 | PREMIUM hesaptan günlük limitin tamamı (20.000 TL) çekilemiyor | BVA | Orta |
 | H-11 | Hesaptaki tam bakiye çekilemiyor | BVA | Orta |
+| H-12 | Önceki günlerin çekimleri günlük limite sayılıyor | Beyaz kutu | Yüksek |
+| H-13 | Hesap numarası benzersizliği garanti edilmiyor | Beyaz kutu | Yüksek |
 
 > **Doğrulama durumu:** H-01 ve H-02 hem Postman (API) hem JUnit (servis katmanı) ile doğrulandı.
-> H-03 – H-11 şu an servis katmanında JUnit ile doğrulanmıştır; API ve canlı servis (Bölüm 5.9)
+> H-03 – H-13 şu an servis katmanında JUnit ile doğrulanmıştır; API ve canlı servis (Bölüm 5.9)
 > doğrulaması yapıldıkça bu bölüme eklenecektir. Her hatanın yakalayan testi `@Tag("hata")` ile
 > işaretlidir.
 
@@ -335,9 +437,9 @@
 | **İhlal edilen gereksinim** | R-8.3, R-8.4, R-8.5 |
 | **Yeniden üretme adımları** | 1) STANDARD hesap aç (1000 TL). 2) `POST /api/accounts/{no}/interest`. 3) Bakiye ve işlem geçmişini sorgula. |
 | **Beklenen** | Faiz 2,50 TL; yeni bakiye 1.002,50; INTEREST kaydında amount 2,50. |
-| **Gerçekleşen** | Faiz 2,00 TL; yeni bakiye 1.002,00; INTEREST kaydında amount 2,00. PREMIUM 1.000 TL: beklenen 1.004,17, gerçekleşen 1.004,00. PREMIUM 2.500,50 TL: beklenen 2.510,92, gerçekleşen 2.510,50. |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.interest_kurusluFaiz_dogruHesaplanmali` (3 satır), `interest_basarili_interestKaydiOlusur` |
-| **Hangi teknikle bulundu** | Gereksinim §5.8 örnek tablosu (beklenen değer doğrudan belgeden) |
+| **Gerçekleşen** | Faiz 2,00 TL; yeni bakiye 1.002,00; INTEREST kaydında amount 2,00. PREMIUM 1.000 TL: beklenen 1.004,17, gerçekleşen 1.004,00. PREMIUM 2.500,50 TL: beklenen 2.510,92, gerçekleşen 2.510,50. STANDARD 100 TL: beklenen faiz 0,25 (bakiye 100,25), gerçekleşen faiz 0 (bakiye 100,00); bakiye tamsayıya çevrildiği için küçük bakiyelerde faiz tamamen siliniyor. |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.interest_kurusluFaiz_dogruHesaplanmali` (3 satır), `interest_basarili_interestKaydiOlusur`; beyaz kutu: `AccountServiceWhiteBoxTest.calculateInterest_kucukBakiye_faizSifirOlmamali` |
+| **Hangi teknikle bulundu** | Gereksinim §5.8 örnek tablosu (beklenen değer doğrudan belgeden); sebebi beyaz kutuda kod incelemesiyle doğrulandı (tamsayı bölmesi) |
 | **Etki seviyesi** | Kritik: yanlış bakiye; müşteri aleyhine kuruş kaybı |
 
 ### H-09 — Negatif başlangıç bakiyesiyle hesap açılabiliyor
@@ -378,6 +480,32 @@
 | **Yakalayan test** | `AccountServiceBlackBoxTest.withdraw_tamBakiye_cekilebilmeli` |
 | **Hangi teknikle bulundu** | Sınır Değer Analizi (üst sınır: bakiye) |
 | **Etki seviyesi** | Orta: sınır değerde yanlış davranış ve yanlış hata kodu |
+
+### H-12 — Önceki günlerin çekimleri günlük limite sayılıyor
+
+| Alan | Değer |
+|---|---|
+| **Açıklama** | Günlük çekim limiti hesaplanırken yalnızca o günün çekimleri değil, hesabın geçmişteki tüm başarılı çekimleri toplanıyor. Bir hesap, toplam çekimi limite ulaştıktan sonra sonraki günlerde de çekim yapamıyor. |
+| **İhlal edilen gereksinim** | G-6 ("Gün" 00:00:00 – 23:59:59), Bölüm 3 ("Önceki günlerin çekimleri limite dahil edilmez. Her gün limit sıfırlanır.") |
+| **Yeniden üretme adımları** | 1) STANDARD hesap aç (20.000 TL). 2) Dün tarihli 4.000 TL'lik başarılı bir WITHDRAWAL kaydı oluştur (testte `TransactionRepository` ile zaman damgası bir gün geriye çekildi). 3) Bugün 2.000 TL çek. |
+| **Beklenen** | Bugünün toplamı 2.000 ≤ 5.000, çekim başarılı; bakiye 18.000. |
+| **Gerçekleşen** | `LimitExceededException`: "Günlük çekim limiti aşıldı: 5000.0 TL" (4.000 + 2.000 = 6.000 toplandı). |
+| **Yakalayan test** | `AccountServiceWhiteBoxTest.withdraw_dunkuCekimlerGunlukLimiteSayilmamali` |
+| **Hangi teknikle bulundu** | Beyaz kutu (kod incelemesi: `getDailyWithdrawalTotal` tarih almıyor). Gerçek bir gün beklenemeyeceği için başlangıç verisi doğrudan veritabanına yazılarak zaman kontrol edildi |
+| **Etki seviyesi** | Yüksek: iş kuralı yanlış uygulanıyor; müşteri haklı çekimi yapamıyor |
+
+### H-13 — Hesap numarası benzersizliği garanti edilmiyor
+
+| Alan | Değer |
+|---|---|
+| **Açıklama** | Hesap numarası rastgele üretiliyor ancak aynı numaranın daha önce verilip verilmediği kontrol edilmiyor; `accountNumber` sütununda `unique` kısıtı da yok. Rastgele sayı çakışırsa iki hesap aynı numarayı alıyor. |
+| **İhlal edilen gereksinim** | R-1.5 ("Hiçbir koşulda (eşzamanlı istekler dahil) iki hesap aynı numarayı almamalıdır"), §2.1 |
+| **Yeniden üretme adımları** | Testte rastgele sayı üreticisi aynı tohumla (`Random(42)`) iki kez kurularak çakışma zorlandı; ardından iki hesap açıldı. |
+| **Beklenen** | İki hesabın numaraları farklı. |
+| **Gerçekleşen** | İki hesap aynı numarayı aldı (`6867200891`); hata fırlatılmadı. |
+| **Yakalayan test** | `AccountServiceWhiteBoxTest.createAccount_ayniRastgeleSayiUretilirse_numaraCakismamali` |
+| **Hangi teknikle bulundu** | Beyaz kutu (kod incelemesi: `generateAccountNumber` kontrolsüz; `Account` sütununda `unique` yok) |
+| **Etki seviyesi** | Yüksek: iş kuralı (benzersizlik) garanti edilmiyor; iki hesap aynı numarayı paylaşırsa o numaraya yapılan işlemlerin hangi hesaba gideceği belirsiz kalır (çakışma sonrası davranış ayrıca doğrulanmadı). Olasılık düşük olsa da gereksinim "hiçbir koşulda" diyor |
 
 ### Doğru çalıştığı gözlenen davranışlar
 
