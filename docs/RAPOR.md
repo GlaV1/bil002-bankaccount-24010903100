@@ -123,8 +123,8 @@
 | **Yeniden üretme adımları** | 1) `POST /api/accounts` → STANDARD, initialBalance 1000. 2) `POST /deposit` amount 500 → 200, bakiye 1500. 3a) `POST /deposit` amount -5 → 400. 3b) `POST /withdraw` amount 99999 → 422 "Yetersiz bakiye". 3c) `POST /deposit` amount 20000 → 422 "Tek seferlik para yatırma limiti aşıldı". 4) `GET /transactions`. |
 | **Beklenen** | 3a ve 3c için DEPOSIT/FAILED, 3b için WITHDRAWAL/FAILED kaydı; `balanceAfter` = 1500 (değişmemiş bakiye). |
 | **Gerçekleşen** | İşlem geçmişinde hiçbir FAILED kaydı yok; yalnızca başarılı işlemler listeleniyor. Bakiye doğru şekilde 1500 kalıyor (G-4 sağlanıyor). |
-| **Kapsam notu** | Negatif tutar, yetersiz bakiye ve yatırma limiti aşımı sınıflarında gözlendi. Dondurulmuş/kapalı hesap sınıfı henüz denenmedi. |
-| **Yakalayan test** | _(yazılacak)_ |
+| **Kapsam notu** | Negatif tutar, yetersiz bakiye ve yatırma limiti aşımı sınıflarında API'de gözlendi. Servis katmanında yalnızca negatif tutar için JUnit ile doğrulandı. Dondurulmuş/kapalı hesap sınıfı henüz denenmedi. |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.deposit_reddedilenDeneme_failedKaydiOlusmali` (`@Tag("hata")`). Çıktı: `expected: <1> but was: <0>` — servis -5 TL'yi doğru reddediyor (`IllegalArgumentException`) ama işlem geçmişinde kayıt yok. |
 | **Hangi teknikle bulundu** | API keşif testi (Postman), Denklik Sınıfı Bölümleme (geçersiz tutar / yetersiz bakiye / limit aşımı sınıfları) |
 | **Etki seviyesi** | Düşük — bakiye etkilenmiyor; kayıt/tutarlılık eksikliği |
 
@@ -137,7 +137,7 @@
 | **Yeniden üretme adımları** | 1) STANDARD hesap aç (initialBalance 1000), 500 TL yatır → bakiye 1500. 2) `POST /api/accounts/{no}/deposit` gövde `{"amount":0}`. 3) `GET /api/accounts/{no}/transactions`. |
 | **Beklenen** | 400 Bad Request; bakiye 1500; DEPOSIT/FAILED kaydı. |
 | **Gerçekleşen** | 200 OK; bakiye 1500; DEPOSIT / amount 0 / **SUCCESS** kaydı oluştu. Karşılaştırma: aynı hesapta -5 TL doğru şekilde 400 ile reddediliyor → hata tam sınır değerde. |
-| **Yakalayan test** | _(yazılacak)_ |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.deposit_sifirTL_sinirDegeri` (`@Tag("hata")`). Çıktı: `Expected java.lang.IllegalArgumentException to be thrown, but nothing was thrown.` |
 | **Hangi teknikle bulundu** | Sınır Değer Analizi (alt sınır 0), API keşif testi |
 | **Etki seviyesi** | Orta — sınır değerde yanlış davranış ve yanlış HTTP kodu; bakiye değişmiyor |
 
