@@ -273,13 +273,76 @@ Kasıtlı hataların çoğu "yanlış yazılmış kontrol" (`<` yerine `<=`) ya 
 ---
 
 ## 4. TDD Uygulaması
-(Hangi özellik için, nasıl uygulandı)
+**Özellik:** Hesap özeti, `GET /api/accounts/{accountNumber}/summary` (Ödev Rehberi 5.3'te önerilen
+özelliklerden ilki). Bu özellik uygulamada daha önce yoktu; mevcut kasıtlı hatalara dokunulmadı.
 
-- **Özellik:**
-- **Kırmızı (Red):** Yazılan başarısız test ve hata çıktısı
-- **Yeşil (Green):** Testi geçiren en küçük kod değişikliği
-- **Yeniden düzenleme (Refactor):** Yapılan iyileştirme
-- **İlgili commit'ler:**
+`docs/GEREKSINIMLER.md` bu özelliği tanımlamadığı için davranışı biz belirledik:
+
+| Alan | Tanım |
+|------|-------|
+| `accountNumber` | Sorgulanan hesap numarası |
+| `totalDeposited` | `SUCCESS` durumundaki `DEPOSIT` işlemlerinin tutar toplamı |
+| `totalWithdrawn` | `SUCCESS` durumundaki `WITHDRAWAL` işlemlerinin tutar toplamı |
+| `transactionCount` | Hesabın işlem geçmişindeki toplam kayıt sayısı (R-9.2 ile aynı liste) |
+| Hesap yoksa | `404 Not Found` (mevcut `AccountNotFoundException` akışı) |
+
+Kapsam kararları: Transfer (`TRANSFER`) ve faiz (`INTEREST`) kayıtları "yatırılan / çekilen"
+toplamlarına katılmaz; özellik tarifinde yalnızca para yatırma ve çekme geçtiği için bu ayrım
+korunmuştur. Hesap açılış bakiyesi bir işlem kaydı olmadığından (R-1.7) toplama girmez.
+
+**Testler:** `src/test/java/tr/edu/sakarya/bil002/integration/AccountSummaryTddTest.java`
+(`@SpringBootTest` + `MockMvc`, her testte yeni hesap açılır).
+
+| Test | Senaryo | Beklenen |
+|------|---------|----------|
+| `summary_yatirmaVeCekimSonrasi_toplamlarDogruDonmeli` | 1000 TL ile hesap aç; 500 ve 300 yatır, 200 çek | 200; yatırılan 800, çekilen 200, işlem sayısı 3 |
+| `summary_hicIslemYok_sifirlarDonmeli` | 50 TL ile hesap aç, işlem yapma | 200; tüm değerler 0 |
+| `summary_olmayanHesap_404Donmeli` | Olmayan numara (`0000000001`, §2.1) | 404 |
+
+### 4.1 Kırmızı (Red): commit `20785e6`
+
+Testler, endpoint yazılmadan önce yazıldı ve çalıştırıldı. İki test başarısız oldu:
+
+```
+[ERROR] Tests run: 3, Failures: 2, Errors: 0, Skipped: 0
+AccountSummaryTddTest.summary_hicIslemYok_sifirlarDonmeli:55 Status expected:<200> but was:<404>
+AccountSummaryTddTest.summary_yatirmaVeCekimSonrasi_toplamlarDogruDonmeli:42 Status expected:<200> but was:<404>
+Body = {"status":404,"error":"Not Found",
+        "message":"No static resource api/accounts/5729364282/summary.", ...}
+```
+
+Hata mesajı ("No static resource") testlerin **doğru sebeple** kırmızı olduğunu gösterir: adres
+henüz yoktur. 404 testi bu aşamada geçmiştir, ancak yanlış sebeple (adres hiç olmadığı için). Yeşil
+adımdan sonra aynı 404, uygulamanın "hesap bulunamadı" akışından gelmektedir.
+
+### 4.2 Yeşil (Green): commit `a8da602`
+
+`AccountController`'a `getSummary` metodu eklendi. Metot, mevcut `getTransactionHistory` ile geçmişi
+alır (hesap yoksa bu metot zaten `AccountNotFoundException` fırlatır, yani 404 döner), bir `for`
+döngüsüyle `DEPOSIT` ve `WITHDRAWAL` tutarlarını toplar ve sonucu bir `Map` olarak döndürür.
+Hesaplama bilerek controller'da, en kısa yoldan yazıldı. Sonuç: `Tests run: 3, Failures: 0`.
+
+### 4.3 Yeniden düzenleme (Refactor): commit `1ca90aa`
+
+Davranış değiştirilmeden yapılan iyileştirmeler:
+
+- Hesaplama, iş mantığının yeri olan servis katmanına taşındı: `TransactionService.getSummary` ve
+  tekrarı önleyen yardımcı `sumSuccessful(history, type)` metodu (stream + filter + sum).
+- `AccountService.getAccountSummary`, mevcut `getTransactionHistory` ile aynı kalıpta önce hesabın
+  varlığını doğrular, sonra özeti `TransactionService`'ten alır.
+- Belirsiz `Map<String, Object>` yerine tipli bir DTO yazıldı: `dto/AccountSummary`.
+- Controller metodu tek satıra indi.
+
+Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler yeniden çalıştırıldı:
+`mvn test -DexcludedGroups=hata` yeşil (TDD testleri 3/3), `mvn checkstyle:check` temiz.
+
+**İlgili commit'ler:**
+
+| Adım | Commit | Mesaj |
+|------|--------|-------|
+| Kırmızı | `20785e6` | `test(red): hesap özeti için başarısız test` |
+| Yeşil | `a8da602` | `feat(green): hesap özeti endpoint'i` |
+| Düzenleme | `1ca90aa` | `refactor: özet hesaplamasını TransactionService'e taşı` |
 
 ---
 
