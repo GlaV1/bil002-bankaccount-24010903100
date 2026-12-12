@@ -347,11 +347,51 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 ---
 
 ## 5. BDD Senaryoları
-(Feature dosyalarının listesi ve açıklamaları)
+Senaryolar Cucumber 7 ile Gherkin dilinde, **iş diliyle** ve yalnızca `docs/GEREKSINIMLER.md`'ye bakılarak
+(kara kutu) yazıldı. Her senaryonun üstünde ilgili gereksinim kodu yorum olarak yer alır.
+Feature dosyaları `src/test/resources/features/`, adım tanımları `src/test/java/tr/edu/sakarya/bil002/bdd/`
+altındadır. Senaryolar gerçek servis katmanı ve H2 veritabanı üzerinde çalışır (`@SpringBootTest`), her
+senaryoda yeni hesap açılır.
 
-| Feature Dosyası | Senaryo Sayısı | Açıklama | Sonuç |
+**Adım tanımlarının yapısı:**
+
+| Sınıf | Görev |
+|-------|-------|
+| `SenaryoBaglami` | Bir senaryonun adımları arasında paylaşılan veri (hesap, hedef hesap, önceki bakiye, yakalanan hata). `@ScenarioScope` ile her senaryoda yeniden oluşturulur. |
+| `OrtakAdimlar` | Tüm feature'ların kullandığı `Given` (hesap açma) ve `Then` (bakiye, ret sebebi, işlem kaydı) adımları. İş dilindeki hata adları ("yetersiz bakiye", "limit aşımı" ...) §7'deki hata gruplarına eşlenir; böylece yalnızca reddedilip reddedilmediği değil, **doğru sebeple** reddedildiği de doğrulanır. |
+| `ParaYatirmaAdimlari`, `ParaCekmeAdimlari`, `TransferAdimlari`, `HesapDurumuAdimlari`, `FaizAdimlari`, `HesapAcmaAdimlari` | İşleme özgü `When` adımları (ve yalnızca o işleme ait `Then` adımları). "... çekilir" başarılı olması beklenen, "... çekilmeye çalışılır" reddedilmesi beklenen işlemi ifade eder. |
+
+Sınır değerler ve hesap türleri için `Scenario Outline` + `Examples` kullanıldı. Hatayı yakalayan
+örnek satırları ayrı bir `@hata` etiketli `Examples` tablosuna alındı. Böylece aynı senaryonun doğru
+çalışan satırları CI'da yeşil kalırken hatalı satır `@hata` grubunda raporlanır.
+
+| Feature Dosyası | Senaryo Sayısı¹ | Açıklama | Sonuç |
 |-----------------|----------------|----------|-------|
-| | | | |
+| `para_cekme.feature` | 9 (14 çalıştırma) | R-3.x ve §3: geçerli çekim, bakiye sınırı (0,01 / 999,99 / tam bakiye), bakiyeden fazla çekim, sıfır/negatif tutar, günlük limit (STANDARD 5.000 / PREMIUM 20.000, +0,01), aynı gündeki çekimlerin toplamı, dondurulmuş hesap, FAILED kaydı | 10 geçti, 4 `@hata`: **H-11** (tam bakiye), **H-10** (PREMIUM tam limit), **H-03** (dondurulmuş hesap), **H-01** (FAILED kaydı yok) |
+| `transfer.feature` | 9 (13 çalıştırma) | R-4.x: iki hesaba yansıma ve TRANSFER kayıtları, kaynak bakiye sınırı (tam bakiye dahil), yetersiz bakiye, sıfır/negatif tutar, dondurulmuş kaynak, dondurulmuş/kapalı hedef, aynı hesaba transfer, olmayan hesap, transferin günlük çekim limitine dahil olmaması (R-4.8) | 10 geçti, 3 `@hata`: **H-04** (dondurulmuş ve kapalı hedef), **H-05** (aynı hesap) |
+| `hesap_durumu.feature` | 4 (13 çalıştırma) | §4.2 durum geçiş tablosunun **11 satırının tamamı** iki `Scenario Outline` ile (4 izin verilen, 7 reddedilen geçiş; reddedilende durum ve bakiyenin değişmediği de kontrol edilir), dondurması kaldırılan hesaba yeniden yatırma, kapalı hesaba yatırma (R-7.4) | 10 geçti, 3 `@hata`: **H-06** (FROZEN hesabı tekrar dondurma), **H-07** (ACTIVE ve FROZEN bakiyeli hesabı kapatma) |
+| `faiz.feature` | 3 (7 çalıştırma) | §5.8 örnek tablosunun 5 satırı (yeni bakiye ve INTEREST kaydının tutarı), dondurulmuş ve kapalı hesaba faiz (R-8.1) | 4 geçti, 3 `@hata`: **H-08** (kuruşlu faiz tam liraya yuvarlanıyor: 2,50 → 2,00; 4,17 → 4,00; 10,42 → 10,00) |
+| `hesap_acma.feature` | 7 (12 çalıştırma) | R-1.x: geçerli açılış (ACTIVE, bakiye, 10 haneli ve 0 ile başlamayan numara, işlem kaydı yok), bakiyesiz açılış (R-1.3), boş ve yalnızca boşluk ad, geçersiz tür (`standard`, `Premium`, `GOLD`, boş), negatif başlangıç bakiyesi (-0,01 / -100), art arda açılan 50 hesabın numara benzersizliği | 10 geçti, 2 `@hata`: **H-09** (negatif başlangıç bakiyesi) |
+| **Toplam** | **32 (59 çalıştırma)** | | **44 geçti, 15 `@hata` senaryosu ile 10 farklı hata yakalandı** (H-01, H-03 – H-11) |
+
+¹ "Senaryo sayısı" dosyada yazılı `Scenario` / `Scenario Outline` sayısıdır; parantez içindeki sayı,
+`Examples` satırlarıyla birlikte Cucumber'ın çalıştırdığı senaryo sayısıdır. Örnek dosya
+(`ornek_senaryo.feature`, 2 senaryo) tabloya dahil edilmemiştir, ancak yeni adım yapısıyla birlikte
+çalışmaya devam etmektedir.
+
+**Gözlem:** Tam bakiyeyi *transfer etmek* kabul edilirken (`transfer.feature`, 1000 TL satırı geçti) tam
+bakiyeyi *çekmek* reddedilmektedir (H-11). Bu, H-11'in genel bir bakiye kontrolü hatası değil, yalnızca
+para çekme işlemine ait bir karşılaştırma hatası olduğunu gösterir.
+
+**Kapsam notu:** R-1.1'deki `ownerName = null` durumu Gherkin'de doğal bir iş cümlesiyle ifade
+edilemediği için BDD'de yazılmadı; servis katmanında kara kutu testleriyle sınanmıştır. H-02 (0 TL
+yatırma) ve H-12 / H-13 (zaman ve rastgele sayı kontrolü gerektiren beyaz kutu bulguları) BDD
+kapsamı dışında bırakıldı. Art arda açılan 50 hesabın farklı numara alması senaryosu geçmiştir;
+bu, H-13'ün olmadığını değil, çakışmanın normal koşullarda nadir olduğunu gösterir (bkz. H-13).
+
+**Çalıştırma:** `mvn test -Dtest=CucumberRunnerTest -DexcludedGroups=hata` → 46 senaryo (örnek dosyanın
+2 senaryosu dahil), hepsi geçti; `mvn test -Dtest=CucumberRunnerTest -Dgroups=hata` → 15 senaryo, hepsi
+beklendiği gibi başarısız. HTML rapor: `target/cucumber-report.html`.
 
 ---
 
@@ -410,7 +450,7 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 | **Yeniden üretme adımları** | 1) STANDARD hesap aç (1000 TL). 2) Reddedilecek bir işlem yap: `deposit` -5 TL (400), `deposit` 20.000 TL (422), `withdraw` 99.999 TL (422), ya da FROZEN hesaba `deposit` (409). 3) İşlem geçmişini sorgula (`GET /api/accounts/{no}/transactions`). |
 | **Beklenen** | Her ret için DEPOSIT veya WITHDRAWAL tipinde FAILED kaydı; `balanceAfter` değişmemiş bakiye. |
 | **Gerçekleşen** | Hiçbir ret sebebinde FAILED kaydı oluşmuyor; geçmiş boş kalıyor. Bakiye doğru şekilde korunuyor (G-4 sağlanıyor). Postman'de -5 TL, 99.999 TL çekme ve 20.000 TL yatırma ile de gözlendi. |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.deposit_reddedilenDeneme_failedKaydiOlusmali`, `deposit_limitAsimi_failedKaydiOlusmali`, `deposit_dondurulmusHesap_failedKaydiOlusmali`, `withdraw_yetersizBakiye_failedKaydiOlusmali` |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.deposit_reddedilenDeneme_failedKaydiOlusmali`, `deposit_limitAsimi_failedKaydiOlusmali`, `deposit_dondurulmusHesap_failedKaydiOlusmali`, `withdraw_yetersizBakiye_failedKaydiOlusmali`; BDD: `para_cekme.feature` "Reddedilen çekim işlem geçmişine FAILED olarak yazılmalı" |
 | **Hangi teknikle bulundu** | API keşif testi (Postman), Denklik Sınıfı Bölümleme (geçersiz tutar, limit aşımı, hesap durumu, yetersiz bakiye sınıfları) |
 | **Etki seviyesi** | Düşük: bakiye etkilenmiyor; kayıt/tutarlılık eksikliği |
 
@@ -436,7 +476,7 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 | **Yeniden üretme adımları** | 1) STANDARD hesap aç (1000 TL). 2) `POST /freeze`. 3) `POST /withdraw` gövde `{"amount":100}`. |
 | **Beklenen** | 409 Conflict (`InvalidAccountStateException`); bakiye 1000 kalır. |
 | **Gerçekleşen** | İstisna fırlatılmadı, çekim reddedilmedi. |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.withdraw_dondurulmusHesap_reddedilmeli` |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.withdraw_dondurulmusHesap_reddedilmeli`; BDD: `para_cekme.feature` "Dondurulmuş hesaptan para çekme reddedilmeli" |
 | **Hangi teknikle bulundu** | Denklik Sınıfı (hesap durumu), durum tablosu (§4.3) |
 | **Etki seviyesi** | Yüksek: yasaklı işleme izin veriliyor (iş kuralı atlanıyor) |
 
@@ -449,7 +489,7 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 | **Yeniden üretme adımları** | 1) A hesabı aç (1000 TL), B hesabı aç. 2) B'yi dondur (ya da bakiye 0 iken kapat). 3) `POST /api/transactions/transfer` A → B, 100 TL. |
 | **Beklenen** | 409 Conflict; A'nın ve B'nin bakiyesi değişmez. |
 | **Gerçekleşen** | İstisna fırlatılmadı, transfer reddedilmedi. Bakiyelerin son durumu API/canlı servis doğrulamasında ayrıca kaydedilecek. |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.transfer_hedefDondurulmus_reddedilmeli`, `transfer_hedefKapali_reddedilmeli` |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.transfer_hedefDondurulmus_reddedilmeli`, `transfer_hedefKapali_reddedilmeli`; BDD: `transfer.feature` "Aktif olmayan hedef hesaba transfer reddedilmeli" (dondurulmuş ve kapalı satırları) |
 | **Hangi teknikle bulundu** | Karar tablosu (kaynak durumu × hedef durumu) |
 | **Etki seviyesi** | Yüksek: yasaklı işleme izin veriliyor (iş kuralı atlanıyor) |
 
@@ -462,7 +502,7 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 | **Yeniden üretme adımları** | 1) STANDARD hesap aç (1000 TL). 2) `POST /api/transactions/transfer` gövde `fromAccount` = `toAccount` = hesap no, `amount` 100. |
 | **Beklenen** | 400 Bad Request; bakiye 1000. |
 | **Gerçekleşen** | İstisna fırlatılmadı; transfer kabul edildi. Bakiye 1000 kaldı. |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.transfer_ayniHesap_reddedilmeli` |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.transfer_ayniHesap_reddedilmeli`; BDD: `transfer.feature` "Hesabın kendisine transfer reddedilmeli" |
 | **Hangi teknikle bulundu** | Karar tablosu (aynı hesap koşulu) |
 | **Etki seviyesi** | Yüksek: yasaklı işleme izin veriliyor (iş kuralı atlanıyor); bakiye etkilenmiyor |
 
@@ -475,7 +515,7 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 | **Yeniden üretme adımları** | 1) Hesap aç. 2) `POST /freeze`. 3) Tekrar `POST /freeze`. |
 | **Beklenen** | 409 Conflict; durum FROZEN kalır. |
 | **Gerçekleşen** | İstisna fırlatılmadı, ikinci dondurma kabul edildi. |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.hesap_dondurulmusHesapTekrarDondurma_reddedilmeli` |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.hesap_dondurulmusHesapTekrarDondurma_reddedilmeli`; BDD: `hesap_durumu.feature` "İzin verilmeyen durum geçişi reddedilmeli" (FROZEN + dondurma satırı) |
 | **Hangi teknikle bulundu** | Durum geçiş testi (§4.2 tablosunun 5. satırı) |
 | **Etki seviyesi** | Yüksek: tablodaki yasaklı bir geçişe izin veriliyor |
 
@@ -488,7 +528,7 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 | **Yeniden üretme adımları** | 1) Hesap aç (100 TL). 2) `POST /close`. (FROZEN için önce `POST /freeze`.) |
 | **Beklenen** | 409 Conflict; durum ACTIVE (veya FROZEN) kalır. |
 | **Gerçekleşen** | İstisna fırlatılmadı, kapatma kabul edildi. Bakiye 0 iken kapatma doğru çalışıyor (ST-03 ve ST-07 geçti). |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.hesap_aktifHesapBakiyeliKapatma_reddedilmeli`, `hesap_dondurulmusHesapBakiyeliKapatma_reddedilmeli` |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.hesap_aktifHesapBakiyeliKapatma_reddedilmeli`, `hesap_dondurulmusHesapBakiyeliKapatma_reddedilmeli`; BDD: `hesap_durumu.feature` "İzin verilmeyen durum geçişi reddedilmeli" (ACTIVE ve FROZEN + kapatma, bakiye 500 satırları) |
 | **Hangi teknikle bulundu** | Durum geçiş testi (§4.2 tablosunun 4. ve 8. satırları) |
 | **Etki seviyesi** | Kritik: para kaybı (müşterinin bakiyesi erişilemez hesapta kalıyor) |
 
@@ -501,7 +541,7 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 | **Yeniden üretme adımları** | 1) STANDARD hesap aç (1000 TL). 2) `POST /api/accounts/{no}/interest`. 3) Bakiye ve işlem geçmişini sorgula. |
 | **Beklenen** | Faiz 2,50 TL; yeni bakiye 1.002,50; INTEREST kaydında amount 2,50. |
 | **Gerçekleşen** | Faiz 2,00 TL; yeni bakiye 1.002,00; INTEREST kaydında amount 2,00. PREMIUM 1.000 TL: beklenen 1.004,17, gerçekleşen 1.004,00. PREMIUM 2.500,50 TL: beklenen 2.510,92, gerçekleşen 2.510,50. STANDARD 100 TL: beklenen faiz 0,25 (bakiye 100,25), gerçekleşen faiz 0 (bakiye 100,00); bakiye tamsayıya çevrildiği için küçük bakiyelerde faiz tamamen siliniyor. |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.interest_kurusluFaiz_dogruHesaplanmali` (3 satır), `interest_basarili_interestKaydiOlusur`; beyaz kutu: `AccountServiceWhiteBoxTest.calculateInterest_kucukBakiye_faizSifirOlmamali` |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.interest_kurusluFaiz_dogruHesaplanmali` (3 satır), `interest_basarili_interestKaydiOlusur`; beyaz kutu: `AccountServiceWhiteBoxTest.calculateInterest_kucukBakiye_faizSifirOlmamali`; BDD: `faiz.feature` "Aylık faiz gereksinimdeki örnek tabloyla aynı hesaplanmalı" (kuruşlu 3 satır) |
 | **Hangi teknikle bulundu** | Gereksinim §5.8 örnek tablosu (beklenen değer doğrudan belgeden); sebebi beyaz kutuda kod incelemesiyle doğrulandı (tamsayı bölmesi) |
 | **Etki seviyesi** | Kritik: yanlış bakiye; müşteri aleyhine kuruş kaybı |
 
@@ -514,7 +554,7 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 | **Yeniden üretme adımları** | `POST /api/accounts` gövde `{"ownerName":"Test","accountType":"STANDARD","initialBalance":-100}` |
 | **Beklenen** | 400 Bad Request; hesap oluşmaz. |
 | **Gerçekleşen** | Servis katmanında istisna fırlatılmadı, negatif bakiyeli hesap oluştu. API katmanındaki davranış ayrıca doğrulanacak. |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.createAccount_negatifBaslangicBakiyesi_reddedilmeli` (-0,01), `createAccount_negatifBaslangicBakiyesi_buyukDeger_reddedilmeli` (-100) |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.createAccount_negatifBaslangicBakiyesi_reddedilmeli` (-0,01), `createAccount_negatifBaslangicBakiyesi_buyukDeger_reddedilmeli` (-100); BDD: `hesap_acma.feature` "Negatif başlangıç bakiyesiyle hesap açılmamalı" |
 | **Hangi teknikle bulundu** | Sınır Değer Analizi (-0,01) ve Denklik Sınıfı (-100): ikisi birlikte hatanın tüm negatif sınıfta olduğunu gösterdi |
 | **Etki seviyesi** | Yüksek: yasaklı girdiye izin veriliyor (iş kuralı atlanıyor) |
 
@@ -527,7 +567,7 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 | **Yeniden üretme adımları** | 1) PREMIUM hesap aç (30.000 TL). 2) `POST /withdraw` gövde `{"amount":20000}`. |
 | **Beklenen** | 200 OK; bakiye 10.000. |
 | **Gerçekleşen** | 422 Unprocessable Entity (servis katmanında `LimitExceededException`). |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.gunlukLimit_premium_tam20000_cekilebilmeli` |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.gunlukLimit_premium_tam20000_cekilebilmeli`; BDD: `para_cekme.feature` "Günlük limitin tamamı tek seferde çekilebilmeli" (PREMIUM satırı) |
 | **Hangi teknikle bulundu** | Sınır Değer Analizi, karar tablosu (hesap türü × tutar) |
 | **Etki seviyesi** | Orta: sınır değerde yanlış davranış |
 
@@ -540,7 +580,7 @@ Test dosyası bu adımda **değiştirilmedi**. Düzenlemeden sonra tüm testler 
 | **Yeniden üretme adımları** | 1) STANDARD hesap aç (1000 TL). 2) `POST /withdraw` gövde `{"amount":1000}`. |
 | **Beklenen** | 200 OK; bakiye 0. |
 | **Gerçekleşen** | 422 Unprocessable Entity, "Yetersiz bakiye" (servis katmanında `InsufficientBalanceException`). |
-| **Yakalayan test** | `AccountServiceBlackBoxTest.withdraw_tamBakiye_cekilebilmeli` |
+| **Yakalayan test** | `AccountServiceBlackBoxTest.withdraw_tamBakiye_cekilebilmeli`; BDD: `para_cekme.feature` "Bakiyeyi aşmayan çekim kabul edilmeli" (tam bakiye satırı) |
 | **Hangi teknikle bulundu** | Sınır Değer Analizi (üst sınır: bakiye) |
 | **Etki seviyesi** | Orta: sınır değerde yanlış davranış ve yanlış hata kodu |
 
