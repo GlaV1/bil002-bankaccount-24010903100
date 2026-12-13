@@ -396,11 +396,46 @@ beklendiği gibi başarısız. HTML rapor: `target/cucumber-report.html`.
 ---
 
 ## 6. Entegrasyon ve API Testleri
-(Postman koleksiyonu özeti)
 
-| Test ID | Metot | Endpoint | Beklenen Kod | Gerçekleşen Kod | Sonuç |
-|---------|-------|----------|--------------|-----------------|-------|
-| API-01 | | | | | ✔ / ✘ |
+Birim testler (Bölüm 2–3) servis katmanını doğrudan çağırır. Controller, JSON dönüşümü, `@Valid` doğrulaması
+ve istisnaların HTTP koduna çevrilmesi (`GlobalExceptionHandler`) bu testlerde hiç çalışmaz. Entegrasyon
+testleri isteği HTTP katmanından gönderir ve zincirin tamamını (Controller → Service → Repository → H2)
+birlikte sınar. Beklenen durum kodları `GEREKSINIMLER.md` §7 ve `API.md`'den alınmıştır.
+
+### 6.1 MockMvc testleri (JUnit)
+
+`src/test/java/tr/edu/sakarya/bil002/integration/` altında iki sınıf vardır. `@SpringBootTest` +
+`@AutoConfigureMockMvc` ile uygulama tam olarak yüklenir, istekler sunucu açılmadan MockMvc ile gönderilir.
+Her test kendi hesabını **API üzerinden** açar (`POST /api/accounts`) ve numarayı yanıttan okur. Hata
+dönen isteklerden sonra `GET` ile bakiyenin değişmediği de doğrulanır (G-4).
+
+| Test ID | Test | Metot | Endpoint | Beklenen | Gerçekleşen | Sonuç |
+|---------|------|-------|----------|----------|-------------|-------|
+| IT-01 | `createAccount_gecerliIstek_201Donmeli` | POST | `/api/accounts` | 201, alanlar ve numara biçimi (§2.1) | 201 | ✔ |
+| IT-02 | `createAccount_bosAd_400Donmeli` | POST | `/api/accounts` | 400 + §7 hata gövdesi | 400 | ✔ |
+| IT-03 | `createAccount_gecersizTur_400Donmeli` | POST | `/api/accounts` | 400 | 400 | ✔ |
+| IT-04 | `getAccount_varOlanHesap_200Donmeli` | GET | `/api/accounts/{no}` | 200 | 200 | ✔ |
+| IT-05 | `getAccount_bulunamayan_404Donmeli` `@hata` | GET | `/api/accounts/0000000001` | 404 | **200 (boş gövde)** | ✘ **H-14** |
+| IT-06 | `getAllAccounts_200VeDiziDonmeli` | GET | `/api/accounts` | 200, dizi | 200 | ✔ |
+| IT-07 | `deposit_aktifHesap_200Donmeli` | POST | `/{no}/deposit` | 200, bakiye 1500 | 200 | ✔ |
+| IT-08 | `deposit_dondurulmusHesap_409Donmeli` | POST | `/{no}/deposit` | 409, bakiye değişmez | 409 | ✔ |
+| IT-09 | `deposit_olmayanHesap_404Donmeli` | POST | `/{no}/deposit` | 404 | 404 | ✔ |
+| IT-10 | `deposit_tutarYok_400Donmeli` | POST | `/{no}/deposit` | 400 (eksik alan) | 400 | ✔ |
+| IT-11 | `deposit_bozukJson_400Donmeli` | POST | `/{no}/deposit` | 400 (bozuk JSON) | 400 | ✔ |
+| IT-12 | `withdraw_yeterliBakiye_200Donmeli` | POST | `/{no}/withdraw` | 200, bakiye 800 | 200 | ✔ |
+| IT-13 | `withdraw_yetersizBakiye_422Donmeli` | POST | `/{no}/withdraw` | 422, bakiye değişmez | 422 | ✔ |
+| IT-14 | `transactions_yatirmaSonrasi_kayitDonmeli` | GET | `/{no}/transactions` | 200, DEPOSIT kaydı | 200 | ✔ |
+| IT-15 | `transactions_olmayanHesap_404Donmeli` | GET | `/{no}/transactions` | 404 | 404 | ✔ |
+| IT-16 | `transfer_gecerli_200VeBakiyelerGuncellenmeli` | POST | `/api/transactions/transfer` | 200, bakiyeler 700 / 300 | 200 | ✔ |
+| IT-17 | `transfer_yetersizBakiye_422Donmeli` | POST | `/api/transactions/transfer` | 422, iki bakiye değişmez | 422 | ✔ |
+| IT-18 | `transfer_olmayanHedef_404Donmeli` | POST | `/api/transactions/transfer` | 404 | 404 | ✔ |
+| IT-19 | `transfer_hedefEksik_400Donmeli` | POST | `/api/transactions/transfer` | 400 | 400 | ✔ |
+| IT-20 | `history_alternatifYol_200Donmeli` | GET | `/api/transactions/{no}` | 200, TRANSFER / SUCCESS (R-4.7) | 200 | ✔ |
+
+IT-01 … IT-15 `AccountControllerIntegrationTest`, IT-16 … IT-20 `TransactionControllerIntegrationTest`
+sınıfındadır. 20 testten 19'u geçer. IT-05 yeni bir hata (**H-14**) yakalar: servis katmanı doğru
+çalıştığı için bu hata kara kutu, beyaz kutu ve BDD testlerinde görünmez, yalnızca HTTP katmanında ortaya
+çıkar.
 
 ---
 
@@ -435,6 +470,7 @@ beklendiği gibi başarısız. HTML rapor: `target/cucumber-report.html`.
 | H-11 | Hesaptaki tam bakiye çekilemiyor | BVA | Orta |
 | H-12 | Önceki günlerin çekimleri günlük limite sayılıyor | Beyaz kutu | Yüksek |
 | H-13 | Hesap numarası benzersizliği garanti edilmiyor | Beyaz kutu | Yüksek |
+| H-14 | Olmayan hesap sorgulanınca 404 yerine boş gövdeli 200 dönüyor | Entegrasyon (MockMvc) | Orta |
 
 > **Doğrulama durumu:** H-01 ve H-02 hem Postman (API) hem JUnit (servis katmanı) ile doğrulandı.
 > H-03 – H-13 şu an servis katmanında JUnit ile doğrulanmıştır; API ve canlı servis (Bölüm 5.9)
@@ -609,6 +645,19 @@ beklendiği gibi başarısız. HTML rapor: `target/cucumber-report.html`.
 | **Yakalayan test** | `AccountServiceWhiteBoxTest.createAccount_ayniRastgeleSayiUretilirse_numaraCakismamali` |
 | **Hangi teknikle bulundu** | Beyaz kutu (kod incelemesi: `generateAccountNumber` kontrolsüz; `Account` sütununda `unique` yok) |
 | **Etki seviyesi** | Yüksek: iş kuralı (benzersizlik) garanti edilmiyor; iki hesap aynı numarayı paylaşırsa o numaraya yapılan işlemlerin hangi hesaba gideceği belirsiz kalır (çakışma sonrası davranış ayrıca doğrulanmadı). Olasılık düşük olsa da gereksinim "hiçbir koşulda" diyor |
+
+### H-14 — Olmayan hesap sorgulanınca 404 yerine boş gövdeli 200 dönüyor
+
+| Alan | Değer |
+|---|---|
+| **Açıklama** | `GET /api/accounts/{accountNumber}` var olmayan bir hesap için `404 Not Found` ve §7 formatında hata gövdesi yerine `200 OK` ve boş gövde döndürüyor. İstemci, isteğin başarılı olduğunu sanıp boş yanıtı işlemeye çalışır. |
+| **İhlal edilen gereksinim** | §7 ("Hesap bulunamadı → `404 Not Found`", hata gövdesi formatı), `API.md` (GET hesap bilgisi, Hatalar: `404`) |
+| **Yeniden üretme adımları** | `GET /api/accounts/0000000001` (§2.1'e göre 0 ile başlayan numara hiç üretilmediği için bu hesap kesinlikle yoktur). |
+| **Beklenen** | `404`, gövde `{"status":404,"error":"Not Found",...,"path":"/api/accounts/0000000001"}` |
+| **Gerçekleşen** | `200`, gövde boş |
+| **Yakalayan test** | `AccountControllerIntegrationTest.getAccount_bulunamayan_404Donmeli` (IT-05) |
+| **Hangi teknikle bulundu** | Entegrasyon testi (MockMvc). Kök neden kod incelemesiyle doğrulandı: `AccountController.getAccount` metodu `findAccount(...)` sonucunu `.orElse(ResponseEntity.ok(null))` ile karşılıyor; `AccountNotFoundException` fırlatılmadığı için `GlobalExceptionHandler` devreye girmiyor. Aynı olmayan hesapla `/deposit`, `/transactions` ve `/transfer` doğru şekilde 404 döndürüyor, çünkü bunlar servisteki `getAccount(...)` üzerinden istisna fırlatıyor. |
+| **Etki seviyesi** | Orta: veri bozulmuyor, ancak API sözleşmesi ihlal ediliyor; istemciler "hesap yok" durumunu ayırt edemiyor |
 
 ### Doğru çalıştığı gözlenen davranışlar
 
