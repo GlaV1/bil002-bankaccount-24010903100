@@ -1,0 +1,758 @@
+{
+  "info": {
+    "name": "BankAccount API",
+    "description": "BIL 002 dönem projesi, Kısım 1: BankAccount API testleri. Ortam: \"BankAccount Local\" (baseUrl). Klasörleri sırayla çalıştırın (Collection Runner).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1 - Ana akış (hepsi yeşil olmalı)",
+      "description": "İstekler sırayla çalışır. Açılan hesap numaraları ortam değişkenine yazılır ve sonraki isteklerde kullanılır.",
+      "item": [
+        {
+          "name": "API-01 Hesap aç (STANDARD, 1000)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.test(\"Hesap ACTIVE, bakiye 1000, numara 10 haneli ve 0 ile başlamıyor\", function () {",
+                  "    pm.expect(j.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(j.balance).to.eql(1000.0);",
+                  "    pm.expect(j.accountNumber).to.match(/^[1-9][0-9]{9}$/);",
+                  "});",
+                  "// Numarayı ortam değişkenine yaz: sonraki istekler {{accountNumber}} ile kullanır",
+                  "pm.environment.set(\"accountNumber\", j.accountNumber);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerName\": \"Ayşe Yılmaz\",\n  \"accountType\": \"STANDARD\",\n  \"initialBalance\": 1000.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-02 Hedef hesap aç (PREMIUM, bakiye verilmeden)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.test(\"Bakiye verilmeyince 0 (R-1.3)\", function () {",
+                  "    pm.expect(j.balance).to.eql(0.0);",
+                  "    pm.expect(j.accountType).to.eql(\"PREMIUM\");",
+                  "});",
+                  "pm.environment.set(\"targetAccount\", j.accountNumber);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerName\": \"Mehmet Kaya\",\n  \"accountType\": \"PREMIUM\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-03 Hesap bilgisi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Doğru hesap geldi, bakiye 1000\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.accountNumber).to.eql(pm.environment.get(\"accountNumber\"));",
+                  "    pm.expect(j.balance).to.eql(1000.0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}"
+          }
+        },
+        {
+          "name": "API-04 Tüm hesaplar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Yanıt dizi ve açtığımız hesabı içeriyor\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j).to.be.an(\"array\");",
+                  "    const numaralar = j.map(h => h.accountNumber);",
+                  "    pm.expect(numaralar).to.include(pm.environment.get(\"accountNumber\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/accounts"
+          }
+        },
+        {
+          "name": "API-05 Para yatır (500)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Bakiye 1500 oldu\", function () {",
+                  "    pm.expect(pm.response.json().balance).to.eql(1500.0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}/deposit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 500.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-06 Para çek (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Bakiye 1300 oldu\", function () {",
+                  "    pm.expect(pm.response.json().balance).to.eql(1300.0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}/withdraw",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 200.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-07 Transfer (300)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Yanıtta gönderen, alıcı ve tutar doğru\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.fromAccount).to.eql(pm.environment.get(\"accountNumber\"));",
+                  "    pm.expect(j.toAccount).to.eql(pm.environment.get(\"targetAccount\"));",
+                  "    pm.expect(j.amount).to.eql(300.0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/transfer",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccount\": \"{{accountNumber}}\",\n  \"toAccount\": \"{{targetAccount}}\",\n  \"amount\": 300.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-08 Hedef hesap bakiyesi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Hedefin bakiyesi 300 (transfer ulaştı)\", function () {",
+                  "    pm.expect(pm.response.json().balance).to.eql(300.0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/accounts/{{targetAccount}}"
+          }
+        },
+        {
+          "name": "API-09 İşlem geçmişi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const j = pm.response.json();",
+                  "pm.test(\"3 kayıt var: yatırma, çekme, transfer\", function () {",
+                  "    pm.expect(j.length).to.eql(3);",
+                  "});",
+                  "pm.test(\"En yeni kayıt en üstte: TRANSFER, SUCCESS, bakiye 1000\", function () {",
+                  "    pm.expect(j[0].type).to.eql(\"TRANSFER\");",
+                  "    pm.expect(j[0].status).to.eql(\"SUCCESS\");",
+                  "    pm.expect(j[0].balanceAfter).to.eql(1000.0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}/transactions"
+          }
+        },
+        {
+          "name": "API-10 İşlem geçmişi (alternatif yol, hedef hesap)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Hedef hesapta da TRANSFER kaydı var (R-4.7)\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j[0].type).to.eql(\"TRANSFER\");",
+                  "    pm.expect(j[0].amount).to.eql(300.0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/transactions/{{targetAccount}}"
+          }
+        },
+        {
+          "name": "API-11 Hesabı dondur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Durum FROZEN\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql(\"FROZEN\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}/freeze"
+          }
+        },
+        {
+          "name": "API-12 Dondurulmuş hesaba para yatır",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 409 Conflict\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Hata gövdesi §7 formatında (status = 409)\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(409);",
+                  "    pm.expect(j).to.have.property(\"message\");",
+                  "    pm.expect(j).to.have.property(\"path\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}/deposit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 100.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-13 Dondurmayı kaldır",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Durum ACTIVE, bakiye hâlâ 1000 (G-4)\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(\"ACTIVE\");",
+                  "    pm.expect(j.balance).to.eql(1000.0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}/unfreeze"
+          }
+        },
+        {
+          "name": "API-14 Yetersiz bakiyeyle para çek",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 422 Unprocessable Entity\", function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test(\"Hata gövdesi §7 formatında (status = 422)\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j).to.have.property(\"message\");",
+                  "    pm.expect(j).to.have.property(\"path\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}/withdraw",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 5000.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-15 Boş adla hesap aç",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 400 Bad Request\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"Hata gövdesi §7 formatında (status = 400)\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(400);",
+                  "    pm.expect(j).to.have.property(\"message\");",
+                  "    pm.expect(j).to.have.property(\"path\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerName\": \"\",\n  \"accountType\": \"STANDARD\",\n  \"initialBalance\": 100.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-16 Bozuk JSON ile para yatır",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 400 Bad Request\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"Hata gövdesi §7 formatında (status = 400)\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(400);",
+                  "    pm.expect(j).to.have.property(\"message\");",
+                  "    pm.expect(j).to.have.property(\"path\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}/deposit",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"amount\": ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-17 Olmayan hesaba para yatır",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 404 Not Found\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "pm.test(\"Hata gövdesi §7 formatında (status = 404)\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(404);",
+                  "    pm.expect(j).to.have.property(\"message\");",
+                  "    pm.expect(j).to.have.property(\"path\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts/0000000001/deposit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 100.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Hata doğrulama (kırmızı olması beklenir)",
+      "description": "Bilinen hataların API üzerinden doğrulanması. Testler GEREKSINIMLER.md'deki DOĞRU davranışı bekler; hata olduğu için kırmızı olurlar.",
+      "item": [
+        {
+          "name": "API-18 [H-14] Olmayan hesabı sorgula",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 404 Not Found (§7)\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/accounts/0000000001"
+          }
+        },
+        {
+          "name": "API-19 [H-02] 0 TL para yatır",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 400 Bad Request (R-2.2: amount > 0)\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}/deposit",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 0.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-20 [H-09] Negatif başlangıç bakiyesiyle hesap aç",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 400 Bad Request (R-1.4)\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ownerName\": \"Ali\",\n  \"accountType\": \"STANDARD\",\n  \"initialBalance\": -100.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-21 [H-05] Aynı hesaba transfer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 400 Bad Request (R-4.4: aynı hesaba transfer)\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/transactions/transfer",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccount\": \"{{accountNumber}}\",\n  \"toAccount\": \"{{accountNumber}}\",\n  \"amount\": 50.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "API-22 [H-07] Bakiyesi olan hesabı kapat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Durum kodu 409 Conflict (R-7.2: bakiyesi olan hesap kapatılamaz)\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/accounts/{{accountNumber}}/close",
+            "description": "En sona konuldu: hata yüzünden hesap kapanırsa önceki istekleri etkilemesin."
+          }
+        }
+      ]
+    }
+  ]
+}

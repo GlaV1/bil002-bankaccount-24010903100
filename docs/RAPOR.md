@@ -437,6 +437,50 @@ sınıfındadır. 20 testten 19'u geçer. IT-05 yeni bir hata (**H-14**) yakalar
 çalıştığı için bu hata kara kutu, beyaz kutu ve BDD testlerinde görünmez, yalnızca HTTP katmanında ortaya
 çıkar.
 
+### 6.2 Postman koleksiyonu
+
+Koleksiyon `docs/postman/bankaccount.postman_collection.json`, ortam dosyası
+`docs/postman/bankaccount.postman_environment.json` (`baseUrl`, `accountNumber`, `targetAccount`). Uygulama
+yerelde (`mvn spring-boot:run`, `http://localhost:8080`) çalışırken Collection Runner ile sırayla çalıştırılır.
+
+- Her istekte `pm.test(...)` ile en az bir doğrulama vardır: durum kodu, gövde alanları ve hata isteklerinde
+  §7 hata formatı (`status`, `message`, `path`).
+- API-01 ve API-02'de açılan hesapların numarası `pm.environment.set(...)` ile ortam değişkenine yazılır.
+  Sonraki istekler `{{accountNumber}}` ve `{{targetAccount}}` ile bu numaraları kullanır.
+- Klasör 1 (ana akış) yeşil olmalıdır. Klasör 2 bilinen hataları API üzerinden doğrular: testler
+  gereksinimdeki **doğru** davranışı bekler, bu yüzden kırmızı olmaları hatanın varlığını gösterir.
+
+| Test ID | Metot | Endpoint | Beklenen Kod | Gerçekleşen Kod | Sonuç |
+|---------|-------|----------|--------------|-----------------|-------|
+| API-01 | POST | `/api/accounts` (STANDARD, 1000) | 201 | 201 | ✔ |
+| API-02 | POST | `/api/accounts` (PREMIUM, bakiye yok) | 201 | 201 | ✔ |
+| API-03 | GET | `/api/accounts/{{accountNumber}}` | 200 | 200 | ✔ |
+| API-04 | GET | `/api/accounts` | 200 | 200 | ✔ |
+| API-05 | POST | `/{{accountNumber}}/deposit` (500) | 200 | 200 | ✔ |
+| API-06 | POST | `/{{accountNumber}}/withdraw` (200) | 200 | 200 | ✔ |
+| API-07 | POST | `/api/transactions/transfer` (300) | 200 | 200 | ✔ |
+| API-08 | GET | `/api/accounts/{{targetAccount}}` | 200 | 200 | ✔ |
+| API-09 | GET | `/{{accountNumber}}/transactions` | 200 | 200 | ✔ |
+| API-10 | GET | `/api/transactions/{{targetAccount}}` | 200 | 200 | ✔ |
+| API-11 | POST | `/{{accountNumber}}/freeze` | 200 | 200 | ✔ |
+| API-12 | POST | `/{{accountNumber}}/deposit` (FROZEN) | 409 | 409 | ✔ |
+| API-13 | POST | `/{{accountNumber}}/unfreeze` | 200 | 200 | ✔ |
+| API-14 | POST | `/{{accountNumber}}/withdraw` (5000) | 422 | 422 | ✔ |
+| API-15 | POST | `/api/accounts` (boş ad) | 400 | 400 | ✔ |
+| API-16 | POST | `/{{accountNumber}}/deposit` (bozuk JSON) | 400 | 400 | ✔ |
+| API-17 | POST | `/0000000001/deposit` | 404 | 404 | ✔ |
+| API-18 | GET | `/api/accounts/0000000001` [H-14] | 404 | beklenen gelmedi | ✘ H-14 |
+| API-19 | POST | `/{{accountNumber}}/deposit` (0 TL) [H-02] | 400 | beklenen gelmedi | ✘ H-02 |
+| API-20 | POST | `/api/accounts` (−100) [H-09] | 400 | beklenen gelmedi | ✘ H-09 |
+| API-21 | POST | `/api/transactions/transfer` (aynı hesap) [H-05] | 400 | beklenen gelmedi | ✘ H-05 |
+| API-22 | POST | `/{{accountNumber}}/close` (bakiye 1000) [H-07] | 409 | beklenen gelmedi | ✘ H-07 |
+
+**Sonuç (14 Aralık 2026, Collection Runner, ortam "BankAccount Local"):** 22 istek, 40 doğrulama, 0 çalışma hatası, ortalama yanıt süresi 30 ms. Klasör 1'in 17 isteğindeki 35 doğrulamanın tamamı geçti. Klasör 2'nin 5 doğrulamasının tamamı beklendiği gibi kırmızı oldu; böylece H-02, H-05, H-07, H-09 ve H-14 API üzerinden de doğrulandı.
+
+![Postman Runner sonucu (1/2)](img/postman-runner-1.png)
+
+![Postman Runner sonucu (2/2)](img/postman-runner-2.png)
+
 ---
 
 ## 7. Performans Testi Sonuçları
@@ -473,9 +517,10 @@ sınıfındadır. 20 testten 19'u geçer. IT-05 yeni bir hata (**H-14**) yakalar
 | H-14 | Olmayan hesap sorgulanınca 404 yerine boş gövdeli 200 dönüyor | Entegrasyon (MockMvc) | Orta |
 
 > **Doğrulama durumu:** H-01 ve H-02 hem Postman (API) hem JUnit (servis katmanı) ile doğrulandı.
-> H-03 – H-13 şu an servis katmanında JUnit ile doğrulanmıştır; API ve canlı servis (Bölüm 5.9)
-> doğrulaması yapıldıkça bu bölüme eklenecektir. Her hatanın yakalayan testi `@Tag("hata")` ile
-> işaretlidir.
+> H-02, H-05, H-07, H-09 ve H-14 ayrıca Postman koleksiyonunun 2. klasöründe (API-18 … API-22) API
+> üzerinden doğrulandı (Bölüm 6.2); H-14 ayrıca MockMvc ile yakalandı (Bölüm 6.1). Diğerleri servis
+> katmanında JUnit ile doğrulanmıştır; canlı servis doğrulaması yapıldıkça bu bölüme eklenecektir.
+> Her hatanın yakalayan testi `@Tag("hata")` ile işaretlidir.
 
 ### H-01 — Reddedilen işlemlerde FAILED işlem kaydı oluşmuyor
 
