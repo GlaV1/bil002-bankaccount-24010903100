@@ -484,11 +484,82 @@ yerelde (`mvn spring-boot:run`, `http://localhost:8080`) çalışırken Collecti
 ---
 
 ## 7. Performans Testi Sonuçları
-(JMeter raporu özeti, grafik)
 
-| Senaryo | Kullanıcı Sayısı | Ort. Yanıt Süresi (ms) | 90p (ms) | Throughput (istek/sn) | Hata % |
-|---------|------------------|------------------------|----------|-----------------------|--------|
-| | | | | | |
+Test planı `performans/bankaccount-yuk-testi.jmx` (Apache JMeter 5.6.3). Sonuçlar
+`performans/sonuclar/yerel/` altındadır: ham sonuçlar `sonuc.csv`, JMeter HTML raporu `html-rapor/index.html`,
+çalışma günlüğü `jmeter.log`. Test GUI'siz modda çalıştırıldı:
+
+```
+jmeter -n -t performans/bankaccount-yuk-testi.jmx -Jusers=50 -Jduration=60 -Jrampup=10 -Jthink=100 \
+       -l performans/sonuclar/yerel/sonuc.csv -e -o performans/sonuclar/yerel/html-rapor
+```
+
+Hedef sunucu, kullanıcı sayısı ve süre `-J` parametreleriyle verilir (varsayılan `http://localhost:8080`).
+Canlı servis için `-Jprotocol=https -Jhost=... -Jport=443 -Jprefix=/s/<TOKEN>` kullanılır; token plan
+dosyasına yazılmaz.
+
+### 7.1 Test planının yapısı
+
+Thread grupları **sırayla** çalışır (`serialize_threadgroups`):
+
+| Grup | Ne yapar |
+|------|----------|
+| 0 – Hazırlık (setUp) | 1 kullanıcı: ortak hesap (bakiye 0) ve transfer hesapları A, B (10.000'er TL) açılır; numaralar tüm gruplarla paylaşılır. |
+| 1 – Senaryo A | **50 kullanıcı, 60 sn** (10 sn'de kademeli artış, istekler arası 100 ms düşünme süresi): **aynı** ortak hesaba 10 TL yatırma + bakiye sorgulama. Her 200 yanıtı sayılır. |
+| 2 – Senaryo B | **50 kullanıcı, 60 sn**: **aynı iki hesap** arasında eşzamanlı 1 TL transfer (A→B ve B→A). |
+| 3 – Kontrol (tearDown) | Bakiye tutarlılığı: (A) ortak bakiye = 10 × başarılı yatırma sayısı = SUCCESS kayıtlarının toplamı; (B) A + B = 20.000 (G-5). |
+
+Her istekte durum kodu doğrulaması (Response Assertion), kontrol adımlarında Groovy ile tutarlılık
+doğrulaması (JSR223 Assertion) vardır.
+
+### 7.2 Sonuçlar (14 Aralık 2026, yerel sunucu)
+
+| Senaryo | Kullanıcı Sayısı | İstek Sayısı | Ort. Yanıt Süresi (ms) | 90p (ms) | 99p (ms) | Throughput (istek/sn) | Hata % |
+|---------|------------------|--------------|------------------------|----------|----------|-----------------------|--------|
+| A1 Para yatırma | 50 | 12.605 | 3,30 | 5 | 7 | 210,4 | 0,01 |
+| A2 Bakiye sorgulama | 50 | 12.582 | 1,95 | 3 | 6 | 210,6 | 0,00 |
+| B1 Transfer A→B | 50 | 12.639 | 3,68 | 6 | 8 | 211,0 | 13,60 |
+| B2 Transfer B→A | 50 | 12.617 | 3,68 | 6 | 8 | 211,0 | 13,40 |
+| **Toplam** | 50 | **50.450** | **3,16** | **6** | **8** | **416,0** | **6,77** |
+
+![JMeter HTML rapor özeti](img/jmeter-ozet.png)
+
+**Tutarlılık kontrolleri (tearDown):**
+
+| Kontrol | Beklenen | Gerçekleşen | Sonuç |
+|---------|----------|-------------|-------|
+| Senaryo A: ortak hesap bakiyesi | 12.604 başarılı yatırma × 10 = **126.040 TL** (SUCCESS kayıt toplamı da 126.040) | **28.140 TL** | ✘ 97.900 TL (%78) kayıp |
+| Senaryo B: A + B | **20.000 TL** | **19.988 TL** (A = 9.962, B = 10.026) | ✘ 12 TL kayıp |
+
+### 7.3 Yorum
+
+- **Darboğaz yok.** 50 eşzamanlı kullanıcıda ortalama yanıt süresi 3,16 ms, 90. persentil 6 ms, en kötü
+  durumda 164 ms (tek seferlik, 12.600 kayıtlık işlem geçmişini döndüren kontrol isteği). Sistem saniyede
+  416 isteği sorunsuz karşıladı. Yanıt süreleri test boyunca düz seyretti; yük arttıkça bozulma gözlenmedi.
+  (Uygulama ve JMeter aynı makinede, bellek içi H2 veritabanıyla çalıştı; ağ gecikmesi yoktur.)
+- **Eşzamanlılık ciddi bir hataya yol açtı (H-15).** Performans iyi, ancak **doğruluk** bozuluyor:
+  - Senaryo A'da yatırmaların tamamı `200 OK` aldı ve her biri için `SUCCESS` işlem kaydı oluştu, ama
+    bakiyeye yansıyan para yalnızca %22'si. Kod bakiyeyi "oku → topla → yaz" şeklinde günceller
+    (`account.setBalance(account.getBalance() + amount)`); kilit veya sürüm (`@Version`) kontrolü yoktur.
+    Aynı anda okuyan iki istekten sonra yazan öncekinin güncellemesini ezer (**kayıp güncelleme**, *lost
+    update*). Müşteriye "başarılı" denen para kaybolur (R-2.5).
+  - Senaryo B'de iki hesabın toplamı değişti: para yok oldu (başka bir denemede 77 TL **oluştuğu** da
+    gözlendi). Bu G-5'in (atomiklik) ihlalidir. Ayrıca transferlerin %13,5'i **500** döndü: veritabanı
+    satır kilidi alınamadığında oluşan `CannotAcquireLockException` (JUnit testinde tespit edildi) hiçbir
+    istisna işleyicisine uymadığı için "beklenmeyen sunucu hatası" olarak dönüyor. §7'ye göre 500 yalnızca
+    beklenmeyen hatalar içindir.
+- **Ölçüm notu:** İlk denemede düşünme süresi yoktu (kullanıcı başına art arda istek, ~5.700 istek/sn).
+  Bu durumda JMeter tarafında `java.net.BindException` (Windows'ta istemci portlarının tükenmesi) hataları
+  oluştu; bunlar uygulamanın değil test ortamının sınırıdır. Gerçekçi olması için kullanıcı başına istekler
+  arasına 100 ms düşünme süresi eklendi; son çalıştırmada bu hata 50.450 istekte 1 kez görüldü.
+- Hatanın tekrarlanabilir olması için ayrıca `EszamanliIslemTest` (JUnit, `@Tag("hata")`) yazıldı:
+  20 iş parçacığı × 50 işlemde 1.000 başarılı yatırmaya karşın bakiye 1.260 TL (beklenen 10.000) çıktı;
+  transferlerde toplam 19.996 TL çıktı ve 443 işlem `CannotAcquireLockException` ile reddedildi.
+
+### 7.4 Canlı servis
+
+Canlı servis testi henüz yapılmadı (örneğin başlatılması gerekiyor). Aynı plan, sunucu parametreleri
+değiştirilerek çalıştırılacak; sonuçlar `performans/sonuclar/canli/` altına eklenecek.
 
 ---
 
@@ -515,6 +586,7 @@ yerelde (`mvn spring-boot:run`, `http://localhost:8080`) çalışırken Collecti
 | H-12 | Önceki günlerin çekimleri günlük limite sayılıyor | Beyaz kutu | Yüksek |
 | H-13 | Hesap numarası benzersizliği garanti edilmiyor | Beyaz kutu | Yüksek |
 | H-14 | Olmayan hesap sorgulanınca 404 yerine boş gövdeli 200 dönüyor | Entegrasyon (MockMvc) | Orta |
+| H-15 | Eşzamanlı işlemlerde bakiye güncellemeleri kayboluyor (kayıp güncelleme); transferde para yok oluyor/oluşuyor, bir kısmı 500 dönüyor | Performans (JMeter), JUnit eşzamanlılık testi | Kritik |
 
 > **Doğrulama durumu:** H-01 ve H-02 hem Postman (API) hem JUnit (servis katmanı) ile doğrulandı.
 > H-02, H-05, H-07, H-09 ve H-14 ayrıca Postman koleksiyonunun 2. klasöründe (API-18 … API-22) API
@@ -703,6 +775,19 @@ yerelde (`mvn spring-boot:run`, `http://localhost:8080`) çalışırken Collecti
 | **Yakalayan test** | `AccountControllerIntegrationTest.getAccount_bulunamayan_404Donmeli` (IT-05) |
 | **Hangi teknikle bulundu** | Entegrasyon testi (MockMvc). Kök neden kod incelemesiyle doğrulandı: `AccountController.getAccount` metodu `findAccount(...)` sonucunu `.orElse(ResponseEntity.ok(null))` ile karşılıyor; `AccountNotFoundException` fırlatılmadığı için `GlobalExceptionHandler` devreye girmiyor. Aynı olmayan hesapla `/deposit`, `/transactions` ve `/transfer` doğru şekilde 404 döndürüyor, çünkü bunlar servisteki `getAccount(...)` üzerinden istisna fırlatıyor. |
 | **Etki seviyesi** | Orta: veri bozulmuyor, ancak API sözleşmesi ihlal ediliyor; istemciler "hesap yok" durumunu ayırt edemiyor |
+
+### H-15 — Eşzamanlı işlemlerde kayıp güncelleme
+
+| Alan | Değer |
+|---|---|
+| **Açıklama** | Aynı hesaba aynı anda yapılan işlemlerde bakiye güncellemeleri birbirini eziyor. Yatırmalar `200 OK` ve `SUCCESS` kaydı alıyor ama bakiyeye yansımıyor. İki hesap arasında eşzamanlı transferlerde toplam para değişiyor; bir kısmı `500` ile dönüyor. |
+| **İhlal edilen gereksinim** | R-2.5 (yeni bakiye = eski bakiye + amount), R-4.6, G-5 (transfer atomikliği), §7 (500 yalnızca beklenmeyen hatalar için). Kayıtlar ile bakiye arasındaki tutarsızlık, işlem geçmişinin güvenilirliğini de bozuyor. |
+| **Yeniden üretme adımları** | (1) JMeter: `performans/bankaccount-yuk-testi.jmx`, 50 kullanıcı × 60 sn aynı hesaba 10 TL yatırma; aynı iki hesap arasında iki yönlü 1 TL transfer. (2) JUnit: `EszamanliIslemTest`, 20 iş parçacığı × 50 işlem. |
+| **Beklenen** | Bakiye = 10 × başarılı yatırma sayısı; A + B = 20.000 TL; işlem ya başarılı olur ya da §7'deki kodlardan biriyle reddedilir. |
+| **Gerçekleşen** | JMeter: 12.604 başarılı yatırma, beklenen 126.040 TL, bakiye **28.140 TL**; transfer sonrası A + B = **19.988 TL**; transferlerin %13,5'i **500**. JUnit: 1.000 başarılı yatırma, bakiye **1.260 TL**; A + B = 19.996 TL, 443 transfer `CannotAcquireLockException`. |
+| **Yakalayan test** | `EszamanliIslemTest.deposit_eszamanli_hicbirYatirmaKaybolmamali`, `EszamanliIslemTest.transfer_eszamanliIkiYonlu_toplamParaKorunmali`; JMeter planındaki tearDown kontrolleri |
+| **Hangi teknikle bulundu** | Performans/yük testi (JMeter tearDown'daki tutarlılık kontrolleri). Kök neden kod incelemesiyle doğrulandı: `deposit`, `withdraw`, `transfer` bakiyeyi `setBalance(getBalance() ± amount)` ile okuyup yazıyor; `Account`'ta `@Version` (iyimser kilit) veya `SELECT ... FOR UPDATE` (kötümser kilit) yok. Kilit alınamadığında oluşan `CannotAcquireLockException` için `GlobalExceptionHandler`'da eşleme olmadığından 500 dönüyor. |
+| **Etki seviyesi** | Kritik: müşteriye "başarılı" denen para kayboluyor, transferde para yok oluyor veya yoktan oluşuyor. Gerçek bir bankada en ağır hata türü |
 
 ### Doğru çalıştığı gözlenen davranışlar
 
