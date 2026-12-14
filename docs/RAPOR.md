@@ -3,7 +3,8 @@
 **Öğrenci Adı:**
 **Öğrenci No:** 24010903100
 **Tarih:**
-**Repo URL:** https://github.com/GlaV1/bil002-bankaccount-24010903100
+**Repo URL (Kısım 1):** https://github.com/GlaV1/bil002-bankaccount-24010903100
+**Repo URL (Kısım 2, Selenium + Cucumber):**
 
 ---
 
@@ -593,7 +594,52 @@ değiştirilerek çalıştırılacak; sonuçlar `performans/sonuclar/canli/` alt
 ---
 
 ## 8. CI/CD Pipeline
-(GitHub Actions ekran görüntüsü)
+
+Pipeline (`.github/workflows/ci.yml`) `main` ve `develop` dallarına yapılan her push'ta GitHub
+Actions'ta çalışır. Adımlar silinmedi; sırası:
+
+| # | Adım | Ne yapar | Kırmızıya çevirir mi? |
+|---|------|----------|-----------------------|
+| 1 | Checkout, Java 17, Maven cache | Ortamı hazırlar | Evet |
+| 2 | Checkstyle kontrolü | `mvn checkstyle:check`, biçim kuralları | **Evet** |
+| 3 | Derleme | `mvn compile` | **Evet** |
+| 4 | Testleri çalıştır | `mvn test -DexcludedGroups=hata`, hatayı yakalamayan tüm testler | **Evet** |
+| 5 | Bulunan hata testleri | `mvn test -Dgroups=hata`, kırmızı olmaları beklenir (`continue-on-error`) | Hayır |
+| 6 | Hata testleri özeti | Surefire XML'lerini sayıp Summary sayfasına yazar | Hayır |
+| 7 | JaCoCo raporu + artefaktlar | `jacoco-report`, `surefire-reports`, `checkstyle-report` yüklenir | Hayır |
+
+**Son çalışma:** commit `d37f091`, çalışma #10, süre 1 dk 10 sn, sonuç **Success**.
+
+![GitHub Actions çalışması](img/ci-pipeline.png)
+
+| Test grubu | Ana testler (yeşil olmalı) | `@hata` testleri (kırmızı olmalı) |
+|------------|---------------------------:|----------------------------------:|
+| Kara kutu (`AccountServiceBlackBoxTest`) | 76 | 21 |
+| Beyaz kutu (`AccountServiceWhiteBoxTest`) | 13 | 3 |
+| TDD (`AccountSummaryTddTest`) | 3 | 0 |
+| MockMvc (`AccountController…`, `TransactionController…`) | 19 | 1 |
+| Eşzamanlılık (`EszamanliIslemTest`) | 0 | 2 |
+| BDD (Cucumber senaryoları) | 46 | 15 |
+| **Toplam** | **157 geçti, 0 kaldı** | **42 / 42 kırmızı** |
+
+Summary sayfasındaki `@hata` özeti (adım 6'nın çıktısı):
+
+> **Bulunan hata testleri (@hata)**
+> - Toplam: **42**
+> - Hatayı yakalayan (kırmızı): **42**
+> - Geçen (hata artık yakalanmıyor olabilir): **0**
+
+**Yorum:**
+- Ana test adımı 157/157 yeşil olduğu için pipeline yeşildir; `-DexcludedGroups=hata` sayesinde
+  kasıtlı hataları gösteren testler pipeline'ı kırmızıya çevirmez ama silinmez de.
+- 42 `@hata` testinin **hepsi** kırmızı: her biri gerçekten bir hatayı yakalıyor. Bir gün geçen
+  sayısı 0'dan büyük olursa ya hata düzeltilmiştir ya da test yanlış yazılmıştır; özet bunu ilk
+  bakışta gösterir.
+- Ekran görüntüsündeki "Annotations: 1 error / exit code 1" uyarısı adım 5'ten gelir: `@hata`
+  testleri kırmızı olduğu için Maven 1 koduyla çıkar, `continue-on-error` bunu iş sonucuna
+  yansıtmaz. Yani beklenen bir durumdur.
+- İlk commit'ten bu yana **tüm pipeline çalışmaları yeşil** (Actions sekmesi). Checkstyle push'tan önce yerelde
+  `mvn checkstyle:check` ile de çalıştırıldı; hiçbir push biçim ya da test hatasıyla kırmızıya düşmedi.
 
 ---
 
@@ -833,3 +879,55 @@ değiştirilerek çalıştırılacak; sonuçlar `performans/sonuclar/canli/` alt
 ---
 
 ## 10. Sonuç ve Değerlendirme
+
+Toplam **15 hata** bulundu: 3 kritik (H-07, H-08, H-15), 7 yüksek, 4 orta, 1 düşük. Hepsinin
+yakalayan testi `@hata` etiketli ve CI'da kırmızı (Bölüm 8).
+
+### 10.1 Hangi teknik hangi tür hatayı buldu?
+
+| Teknik | Bulduğu hatalar | Bulduğu hata türü |
+|--------|-----------------|-------------------|
+| Denklik sınıfı (EP) | H-01, H-03, H-09 | Geçersiz sınıfın kabul edilmesi (negatif bakiye, FROZEN hesaptan çekim), eksik kayıt |
+| Sınır değer analizi (BVA) | H-02, H-09, H-10, H-11 | `<` / `<=` karışıklığı: sınırın kendisinin yanlış tarafta kalması |
+| Karar tablosu | H-04, H-05 | Koşul **birleşimlerinin** atlanması (hedef durumu, aynı hesap) |
+| Durum geçişi | H-03, H-06, H-07 | Yasak geçişlere izin verilmesi (FROZEN→FROZEN, bakiyeli kapatma) |
+| Gereksinim örnek tablosu | H-08 | Hesaplama/yuvarlama hatası |
+| Beyaz kutu (kod + kapsama) | H-12, H-13 | Kara kutuda görünmeyen gizli durum: tarih filtresi, rastgele numara çakışması |
+| Statik analiz | H-04, H-08 (kök neden) | Kullanılmayan parametre, tam sayı bölmesi; kod çalıştırılmadan |
+| BDD | H-01, H-03 … H-11 (10 hata) | Yeni hata bulmadı; bulunanları iş diliyle, gereksinim sahibinin okuyabileceği biçimde belgeledi |
+| Entegrasyon (MockMvc, Postman) | H-14; H-02, H-05, H-07, H-09 API'de doğrulandı | Katmanlar arası hata: servis doğru, HTTP yanıtı yanlış |
+| Performans (JMeter) | H-15 | Eşzamanlılık: kayıp güncelleme, para kaybı |
+
+### 10.2 Yalnızca belirli bir teknikle bulunabilen hatalar
+
+- **H-12 ve H-13 → yalnızca beyaz kutu.** H-12 dünkü çekimlerin bugüne sayılmasıdır; testte tarih
+  ilerletilemediği için kara kutudan görünmez, `getDailyWithdrawalTotal`'ı okuyunca görülür. H-13 ise
+  her yeni hesapta yaklaşık 9 milyarda bir olasılıklı çakışmadır; rastgele denemeyle yakalanmaz, kodda kontrolün **olmadığını**
+  görmek gerekir.
+- **H-14 → yalnızca entegrasyon testi.** Servis katmanı doğru çalışır (`findAccount` boş `Optional`
+  döner); hata controller'daki `orElse(ok(null))` satırındadır. Servisi doğrudan çağıran birim
+  testlerinin hiçbiri HTTP durum koduna bakmadığı için bunu göremez.
+- **H-15 → yalnızca performans/eşzamanlılık testi.** Diğer bütün testler istekleri sırayla gönderir;
+  sırayla gönderilen isteklerde kayıp güncelleme hiç oluşmaz. Hata ancak aynı hesaba **aynı anda**
+  istek geldiğinde ortaya çıkar. Projenin en ağır hatasının (para kaybı) en son teknikle bulunması
+  dikkat çekicidir.
+- **H-08 → örnek tablo olmadan zor.** Faizi tam lira çıkan bakiyelerde (12.000 TL) sonuç doğrudur;
+  yalnızca kuruşlu sonuç beklenen bir örnekle karşılaştırınca hata görünür.
+
+Genel gözlem: kara kutu teknikleri **kuralların yanlış yazılmasını** (sınır, koşul, durum), beyaz
+kutu **gizli durumu**, entegrasyon **katmanlar arası** uyumsuzluğu, performans testi **zamanlama**
+hatalarını buluyor. Hiçbir teknik tek başına yetmiyor; 15 hatanın 4'ü (H-12, H-13, H-14, H-15) kara kutu
+aşaması bittikten sonra, başka tekniklerle bulundu.
+
+### 10.3 Projeye yeniden başlasaydım
+
+1. **Eşzamanlılık testini en başa alırdım.** En kritik hata (H-15) en sona kaldı. Para hesaplayan bir
+   sistemde "aynı hesaba aynı anda 2 istek" testi kara kutu aşamasında bile yazılabilirdi.
+2. **Statik analizi (PMD/SpotBugs) ilk gün çalıştırırdım.** İki dakikada H-04 ve H-08'in kök nedenini
+   gösteriyorlar; kara kutu testlerine nereden bakacağımı önceden söylerlerdi.
+3. **Test verisini baştan merkezileştirirdim.** Her testte yeni hesap açma kuralı doğru ama hesap açma
+   kodu birkaç sınıfta tekrarlandı; ortak bir yardımcı sınıf (test fixture) daha az tekrar demek.
+4. **Rapor tablolarını testlerle birlikte doldururdum.** Satır numaraları TDD'den sonra kaydı ve
+   Bölüm 3.3 sonradan düzeltilmek zorunda kalındı.
+5. **Canlı servisi erken kullanırdım.** Yerel ve canlı ortam farkı (ağ gecikmesi, örneğin süreli
+   açık kalması) son günlere bırakılınca risk oluşturuyor.
