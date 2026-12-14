@@ -8,11 +8,40 @@
 ---
 
 ## 1. Statik Test Sonuçları
-(SonarQube / Checkstyle bulguları)
+
+Statik test, kodu **çalıştırmadan** inceler. `src/main/java` (23 dosya) üç araçla ve elle kod incelemesiyle tarandı;
+pom.xml değiştirilmedi, ek araçlar komut satırından bir kerelik çalıştırıldı:
+
+| Araç | Komut / kural seti | Bulgu | Ham çıktı |
+|------|--------------------|-------|-----------|
+| Checkstyle 10.17 (proje kuralı) | `mvn checkstyle:check` (`checkstyle.xml`) | **0** | CI'da `checkstyle-report` artefaktı |
+| Checkstyle 10.17 (sıkı) | `sun_checks.xml` / `google_checks.xml` | 541 / 660 | `docs/statik/checkstyle-sun-google-ozet.txt` |
+| PMD 7.7 | `maven-pmd-plugin:3.26.0:pmd` (varsayılan kurallar) | 1 | `docs/statik/pmd.xml` |
+| SpotBugs 4.8.6 | `spotbugs-maven-plugin:4.8.6.6:spotbugs` | 1 | `docs/statik/spotbugs.xml` |
+| Kod incelemesi (manuel) | Gereksinimlerle satır satır karşılaştırma | 5 | Bölüm 3.3, Bölüm 9 |
 
 | # | Araç | Dosya:Satır | Kural / Bulgu | Önem | Yorum |
 |---|------|-------------|---------------|------|-------|
-| 1 | | | | | |
+| 1 | PMD | `AccountService.java:200` | `UnusedFormalParameter`: `validateTransferParties(source, target)` metodunda `target` hiç kullanılmıyor | **Yüksek** | Hedef hesabın durumu kontrol edilmiyor demektir: **H-04**'ün kök nedeni (R-4.3) |
+| 2 | SpotBugs | `AccountService.java:172` | `ICAST_IDIV_CAST_TO_DOUBLE`: tam sayı bölmesinin sonucu `double`'a atanıyor | **Yüksek** | `longValue() * oran / 100 / 12` tam sayı bölmesi yapar, kuruşlar atılır: **H-08**'in kök nedeni (R-8.3–R-8.5) |
+| 3 | İnceleme | `Account.java:31` | Para tutarı `Double` ile tutuluyor | Orta | İkili kayan nokta 0,1 + 0,2 ≠ 0,3 sorununa açıktır; para için `BigDecimal` önerilir (bulunan hatalara doğrudan yol açmadı) |
+| 4 | İnceleme | `Account.java` (sınıf) ve `AccountService.java:86,102,122,126` | `@Version` yok; bakiye oku-değiştir-yaz ile güncelleniyor | **Kritik** | Eşzamanlı isteklerde kayıp güncelleme: **H-15** (performans testiyle doğrulandı) |
+| 5 | İnceleme | `AccountController.java:51` | `.orElse(ResponseEntity.ok(null))` | Orta | Bulunamayan hesapta 404 yerine boş 200: **H-14** |
+| 6 | İnceleme | `AccountService.java:207` ve `:223` | `>=` karşılaştırmaları (`amount >= balance`, `total >= limit`) | Orta | Sınırın kendisi reddediliyor: **H-11**, **H-10** (BVA ile doğrulandı) |
+| 7 | İnceleme | `AccountService.java:234` | Rastgele numara üretiliyor, benzersizlik kontrolü yok | Düşük | **H-13** (beyaz kutu testiyle doğrulandı) |
+| 8 | Checkstyle (sun) | `AccountService.java:171-172`, `:234` | `MagicNumber`: `5`, `3`, `100`, `12`, `1_000_000_000L` | Düşük | Faiz oranları ve sabitler isimlendirilmemiş; okunabilirlik. Hata değil |
+| 9 | Checkstyle (sun) | `BankAccountApplication.java:6` | `HideUtilityClassConstructor` | Bilgi | Spring Boot ana sınıfı için yanlış alarm (false positive) |
+| 10 | Checkstyle (sun/google) | tüm dosyalar | `FinalParameters` (125), `MissingJavadocMethod` (118), `Indentation` (545, google 2 boşluk ister) … | Bilgi | Stil kuralları; projenin kendi kuralı 4 boşluk ve Javadoc'suz yazımı seçtiği için gürültü sayıldı |
+
+**Yorum:**
+- Projenin kendi Checkstyle kuralı 0 ihlal verdi, ama bu yalnızca **biçim** doğruluğudur;
+  hiçbir kasıtlı hatayı yakalamaz. Sıkı kural setlerindeki 1.200'e yakın bulgunun da neredeyse
+  tamamı biçim gürültüsüdür.
+- Hata bulan statik bulgular **anlam** üzerine çalışan araçlardan geldi: PMD (kullanılmayan
+  parametre → H-04) ve SpotBugs (tam sayı bölmesi → H-08). Bu iki hata kod hiç çalıştırılmadan
+  bulunabildi; testler daha sonra davranışı doğruladı.
+- Sınır (`>=`), eşzamanlılık (`@Version` yok) ve HTTP durum kodu hataları araçların kural
+  kapsamında değildir; bunları gereksinimleri bilen bir insanın kod incelemesi bulur.
 
 ---
 
@@ -252,19 +281,19 @@ Kasıtlı hataların çoğu "yanlış yazılmış kontrol" (`<` yerine `<=`) ya 
 
 | Hata | Konum | Kök neden |
 |---|---|---|
-| H-01 | `TransactionService.record` (28–34) | Metot her zaman `TransactionStatus.SUCCESS` ile kayıt yazıyor; hiçbir yerde FAILED kaydı oluşturulmuyor |
-| H-02 | `AccountService.deposit` (79) | `amount < 0` yazılmış; olması gereken `amount <= 0` (`withdraw` 95. satırda doğru yazılmış) |
-| H-03 | `AccountService.withdraw` (93–106) | `requireActive(account)` çağrısı yok (`deposit` 82. satırda var) |
-| H-04 | `validateTransferParties` (193–197) | Yalnızca `source` kontrol ediliyor; `target` parametresi hiç kullanılmıyor |
-| H-05 | `AccountService.transfer` (109–130) | Kaynak ve hedef hesap numarasının eşitliği kontrol edilmiyor |
-| H-06 | `freezeAccount` (133–141) | Yalnızca CLOSED kontrol ediliyor; FROZEN kontrolü yok (R-5.1: hesap ACTIVE olmalı) |
-| H-07 | `closeAccount` (155–163) | Bakiyenin sıfır olması kontrol edilmiyor |
-| H-08 | `calculateInterest` (170–171) | `getBalance().longValue() * annualRate / 100 / 12`: bakiye tam sayıya çevriliyor ve tamsayı bölmesi yapılıyor; kuruş kısmı kayboluyor, yuvarlama da yok |
-| H-09 | `createAccount` (45–58) | `initialBalance` için negatiflik kontrolü yok |
-| H-10 | `checkDailyWithdrawalLimit` (216) | PREMIUM için `total >= limit` yazılmış; olması gereken `total > limit` (STANDARD 220. satırda `>` doğru) |
-| H-11 | `ensureSufficientBalance` (199–203) | `amount >= balance` yazılmış; olması gereken `amount > balance` |
-| H-12 | `TransactionService.getDailyWithdrawalTotal` (42–49) | Başarılı çekimler tarih filtresi olmadan toplanıyor; önceki günlerin çekimleri de limite sayılıyor |
-| H-13 | `generateAccountNumber` (226–229), `Account.accountNumber` | Numara rastgele üretiliyor, veritabanında var mı diye bakılmıyor; sütunda `unique` kısıtı da yok |
+| H-01 | `TransactionService.record` (29–35) | Metot her zaman `TransactionStatus.SUCCESS` ile kayıt yazıyor; hiçbir yerde FAILED kaydı oluşturulmuyor |
+| H-02 | `AccountService.deposit` (80) | `amount < 0` yazılmış; olması gereken `amount <= 0` (`withdraw` 96. satırda doğru yazılmış) |
+| H-03 | `AccountService.withdraw` (94–107) | `requireActive(account)` çağrısı yok (`deposit` 83. satırda var) |
+| H-04 | `validateTransferParties` (200–204) | Yalnızca `source` kontrol ediliyor; `target` parametresi hiç kullanılmıyor |
+| H-05 | `AccountService.transfer` (110–131) | Kaynak ve hedef hesap numarasının eşitliği kontrol edilmiyor |
+| H-06 | `freezeAccount` (134–142) | Yalnızca CLOSED kontrol ediliyor; FROZEN kontrolü yok (R-5.1: hesap ACTIVE olmalı) |
+| H-07 | `closeAccount` (156–164) | Bakiyenin sıfır olması kontrol edilmiyor |
+| H-08 | `calculateInterest` (171–172) | `getBalance().longValue() * annualRate / 100 / 12`: bakiye tam sayıya çevriliyor ve tamsayı bölmesi yapılıyor; kuruş kısmı kayboluyor, yuvarlama da yok |
+| H-09 | `createAccount` (46–59) | `initialBalance` için negatiflik kontrolü yok |
+| H-10 | `checkDailyWithdrawalLimit` (223) | PREMIUM için `total >= limit` yazılmış; olması gereken `total > limit` (STANDARD 227. satırda `>` doğru) |
+| H-11 | `ensureSufficientBalance` (206–210) | `amount >= balance` yazılmış; olması gereken `amount > balance` |
+| H-12 | `TransactionService.getDailyWithdrawalTotal` (43–50) | Başarılı çekimler tarih filtresi olmadan toplanıyor; önceki günlerin çekimleri de limite sayılıyor |
+| H-13 | `generateAccountNumber` (233–236), `Account.accountNumber` | Numara rastgele üretiliyor, veritabanında var mı diye bakılmıyor; sütunda `unique` kısıtı da yok |
 
 > **Not:** H-05'te bakiyenin değişmemesi (kaynak ve hedef aynı hesap olduğunda düşme ve ekleme birbirini
 > götürür) bu kodla uyumludur. Eşzamanlı isteklerde bakiye tutarsızlığı (okuma-değiştirme-yazma, kilit yok)
@@ -575,11 +604,11 @@ değiştirilerek çalıştırılacak; sonuçlar `performans/sonuclar/canli/` alt
 | H-01 | Reddedilen işlemler için FAILED işlem kaydı oluşturulmuyor | API (keşif), EP | Düşük |
 | H-02 | 0 TL para yatırma kabul ediliyor | BVA, API (keşif) | Orta |
 | H-03 | Dondurulmuş (FROZEN) hesaptan para çekme reddedilmiyor | EP, durum tablosu | Yüksek |
-| H-04 | Transfer, hedef hesabın durumunu kontrol etmiyor (FROZEN ve CLOSED hedefe transfer yapılabiliyor) | Karar tablosu | Yüksek |
+| H-04 | Transfer, hedef hesabın durumunu kontrol etmiyor (FROZEN ve CLOSED hedefe transfer yapılabiliyor) | Karar tablosu, statik analiz (PMD) | Yüksek |
 | H-05 | Aynı hesaba transfer reddedilmiyor | Karar tablosu | Yüksek |
 | H-06 | Zaten dondurulmuş hesap tekrar dondurulabiliyor | Durum geçişi | Yüksek |
 | H-07 | Bakiyesi olan hesap kapatılabiliyor (ACTIVE ve FROZEN) | Durum geçişi | Kritik |
-| H-08 | Aylık faiz kuruşa değil tam liraya yuvarlanıyor | Gereksinim örnek tablosu | Kritik |
+| H-08 | Aylık faiz kuruşa değil tam liraya yuvarlanıyor | Gereksinim örnek tablosu, statik analiz (SpotBugs) | Kritik |
 | H-09 | Negatif başlangıç bakiyesi ile hesap açılabiliyor | BVA, EP | Yüksek |
 | H-10 | PREMIUM hesaptan günlük limitin tamamı (20.000 TL) çekilemiyor | BVA | Orta |
 | H-11 | Hesaptaki tam bakiye çekilemiyor | BVA | Orta |
@@ -643,7 +672,7 @@ değiştirilerek çalıştırılacak; sonuçlar `performans/sonuclar/canli/` alt
 | **Beklenen** | 409 Conflict; A'nın ve B'nin bakiyesi değişmez. |
 | **Gerçekleşen** | İstisna fırlatılmadı, transfer reddedilmedi. Bakiyelerin son durumu API/canlı servis doğrulamasında ayrıca kaydedilecek. |
 | **Yakalayan test** | `AccountServiceBlackBoxTest.transfer_hedefDondurulmus_reddedilmeli`, `transfer_hedefKapali_reddedilmeli`; BDD: `transfer.feature` "Aktif olmayan hedef hesaba transfer reddedilmeli" (dondurulmuş ve kapalı satırları) |
-| **Hangi teknikle bulundu** | Karar tablosu (kaynak durumu × hedef durumu) |
+| **Hangi teknikle bulundu** | Karar tablosu (kaynak durumu × hedef durumu); statik analizde PMD `UnusedFormalParameter` aynı kök nedeni gösterdi (Bölüm 1) |
 | **Etki seviyesi** | Yüksek: yasaklı işleme izin veriliyor (iş kuralı atlanıyor) |
 
 ### H-05 — Aynı hesaba transfer reddedilmiyor
@@ -695,7 +724,7 @@ değiştirilerek çalıştırılacak; sonuçlar `performans/sonuclar/canli/` alt
 | **Beklenen** | Faiz 2,50 TL; yeni bakiye 1.002,50; INTEREST kaydında amount 2,50. |
 | **Gerçekleşen** | Faiz 2,00 TL; yeni bakiye 1.002,00; INTEREST kaydında amount 2,00. PREMIUM 1.000 TL: beklenen 1.004,17, gerçekleşen 1.004,00. PREMIUM 2.500,50 TL: beklenen 2.510,92, gerçekleşen 2.510,50. STANDARD 100 TL: beklenen faiz 0,25 (bakiye 100,25), gerçekleşen faiz 0 (bakiye 100,00); bakiye tamsayıya çevrildiği için küçük bakiyelerde faiz tamamen siliniyor. |
 | **Yakalayan test** | `AccountServiceBlackBoxTest.interest_kurusluFaiz_dogruHesaplanmali` (3 satır), `interest_basarili_interestKaydiOlusur`; beyaz kutu: `AccountServiceWhiteBoxTest.calculateInterest_kucukBakiye_faizSifirOlmamali`; BDD: `faiz.feature` "Aylık faiz gereksinimdeki örnek tabloyla aynı hesaplanmalı" (kuruşlu 3 satır) |
-| **Hangi teknikle bulundu** | Gereksinim §5.8 örnek tablosu (beklenen değer doğrudan belgeden); sebebi beyaz kutuda kod incelemesiyle doğrulandı (tamsayı bölmesi) |
+| **Hangi teknikle bulundu** | Gereksinim §5.8 örnek tablosu (beklenen değer doğrudan belgeden); sebebi beyaz kutuda kod incelemesiyle doğrulandı (tamsayı bölmesi); statik analizde SpotBugs `ICAST_IDIV_CAST_TO_DOUBLE` aynı satırı işaretledi (Bölüm 1) |
 | **Etki seviyesi** | Kritik: yanlış bakiye; müşteri aleyhine kuruş kaybı |
 
 ### H-09 — Negatif başlangıç bakiyesiyle hesap açılabiliyor

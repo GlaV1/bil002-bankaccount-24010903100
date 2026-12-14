@@ -1,0 +1,16 @@
+== sun_checks.xml: 541 bulgu
+    125 [FinalParameters]
+    118 [MissingJavadocMethod]
+     96 [DesignForExtension]
+     79 [LineLength]
+     54 [JavadocVariable]
+     53 [HiddenField]
+      8 [MagicNumber]
+      7 [JavadocPackage]
+      1 [HideUtilityClassConstructor]
+== google_checks.xml: 660 bulgu
+    545 [Indentation]
+     41 [CustomImportOrder]
+     31 [LineLength]
+     22 [MissingJavadocType]
+     21 [MissingJavadocMethod]
