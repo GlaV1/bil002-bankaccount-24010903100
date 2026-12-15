@@ -1,8 +1,8 @@
 # BIL 002 Dönem Projesi Test Raporu
 
-**Öğrenci Adı:**
+**Öğrenci Adı:** Serhat Ay
 **Öğrenci No:** 24010903100
-**Tarih:**
+**Tarih:** 18 Aralık 2026
 **Repo URL (Kısım 1):** https://github.com/GlaV1/bil002-bankaccount-24010903100
 **Repo URL (Kısım 2, Selenium + Cucumber):**
 
@@ -298,7 +298,7 @@ Kasıtlı hataların çoğu "yanlış yazılmış kontrol" (`<` yerine `<=`) ya 
 
 > **Not:** H-05'te bakiyenin değişmemesi (kaynak ve hedef aynı hesap olduğunda düşme ve ekleme birbirini
 > götürür) bu kodla uyumludur. Eşzamanlı isteklerde bakiye tutarsızlığı (okuma-değiştirme-yazma, kilit yok)
-> ayrıca canlı serviste JMeter ile sınanacaktır (Bölüm 7).
+> JMeter ile hem yerelde hem canlı serviste sınandı ve doğrulandı: **H-15** (Bölüm 7).
 
 ---
 
@@ -586,10 +586,76 @@ doğrulaması (JSR223 Assertion) vardır.
   20 iş parçacığı × 50 işlemde 1.000 başarılı yatırmaya karşın bakiye 1.260 TL (beklenen 10.000) çıktı;
   transferlerde toplam 19.996 TL çıktı ve 443 işlem `CannotAcquireLockException` ile reddedildi.
 
-### 7.4 Canlı servis
+### 7.4 Canlı servis (15 Aralık 2026)
 
-Canlı servis testi henüz yapılmadı (örneğin başlatılması gerekiyor). Aynı plan, sunucu parametreleri
-değiştirilerek çalıştırılacak; sonuçlar `performans/sonuclar/canli/` altına eklenecek.
+Aynı test planı, hiçbir değişiklik yapılmadan yalnızca sunucu parametreleriyle canlı servise karşı
+çalıştırıldı (50 kullanıcı × 60 sn, 10 sn ramp-up, 100 ms düşünme süresi):
+
+```
+jmeter -n -t performans/bankaccount-yuk-testi.jmx -l sonuc.csv -e -o html-rapor \
+       -Jprotocol=https -Jhost=lab.mykucukkara.com -Jport=443 -Jprefix=/s/<TOKEN>
+```
+
+Token yalnızca komut satırında verildi; `performans/sonuclar/canli/` altındaki çıktılarda geçtiği her
+yer `<TOKEN>` ile değiştirildi.
+
+| Senaryo | Kullanıcı Sayısı | İstek Sayısı | Ort. Yanıt Süresi (ms) | 90p (ms) | 99p (ms) | Throughput (istek/sn) | Hata % |
+|---------|------------------|--------------|------------------------|----------|----------|-----------------------|--------|
+| A1 Para yatırma | 50 | 6.794 | 95,08 | 104 | 126 | 113,2 | 0,00 |
+| A2 Bakiye sorgulama | 50 | 6.764 | 92,72 | 99 | 119 | 113,5 | 0,00 |
+| B1 Transfer A→B | 50 | 6.701 | 97,84 | 106 | 173 | 111,7 | 3,81 |
+| B2 Transfer B→A | 50 | 6.677 | 97,61 | 105 | 176 | 111,9 | 3,94 |
+| **Toplam** | 50 | **26.943** | **95,8** | **103** | **148** | **220,8** | **1,93** |
+
+![JMeter HTML rapor özeti, canlı servis](img/jmeter-canli-ozet.png)
+
+| Kontrol | Beklenen | Gerçekleşen | Sonuç |
+|---------|----------|-------------|-------|
+| Senaryo A: ortak hesap bakiyesi | 6.794 başarılı yatırma × 10 = **67.940 TL** (SUCCESS kayıt toplamı da 67.940) | **43.910 TL** | ✘ 24.030 TL (%35) kayıp |
+| Senaryo B: A + B | **20.000 TL** | **19.940 TL** (A = 9.979, B = 9.961) | ✘ 60 TL kayıp |
+
+**Yerel ile canlı karşılaştırması:**
+
+| Ölçüt | Yerel | Canlı | Yorum |
+|-------|-------|-------|-------|
+| Ort. yanıt süresi | 3,16 ms | 95,8 ms | Fark ağ gecikmesidir: canlıda en hızlı istek bile 84 ms (gidiş-dönüş süresi). Sunucunun kendi işlem süresi ikisinde de birkaç ms |
+| 90p / 99p | 6 / 8 ms | 103 / 148 ms | 90p ortalamaya çok yakın: yanıt süreleri dağılmıyor, kuyruk birikmiyor |
+| Throughput | 416 istek/sn | 220,8 istek/sn | Her kullanıcı bir yanıtı bekleyip sonra 100 ms düşündüğü için, yanıt 95 ms uzayınca kullanıcı başına istek sayısı yaklaşık yarıya iner. Yani düşüş sunucudan değil, istemci modelinden kaynaklanıyor |
+| Transfer 500 oranı | %13,5 | %3,9 | İstekler ağ gecikmesiyle seyreldiği için aynı anda kilit çakışması daha az |
+| Senaryo A kaybı | %78 | %35 | Daha az çakışma → daha az kayıp, ama hata **canlıda da kesin** |
+| Senaryo B | 12 TL kayıp | 60 TL kayıp | Toplam para korunmuyor (G-5) |
+
+**Yorum:**
+- **Darboğaz yok.** 50 eşzamanlı kullanıcıda yanıt süreleri test boyunca düz kaldı (en kötü 345 ms, o da
+  ilk istekte TLS bağlantısı kurulurken). Canlıda ölçülen sürenin neredeyse tamamı ağ gecikmesidir.
+- **H-15 canlı serviste de doğrulandı.** Kayıp güncelleme yerel ortama özgü değil; uygulamanın kendi
+  hatasıdır. Gecikme çakışmaları seyrelttiği için kayıp oranı düştü ama sıfıra inmedi.
+- **Ölçüm notu (dürüstlük):** İlk canlı denemede Git Bash, `-Jprefix=/s/...` parametresini Windows yolu
+  sanıp `S:/...` biçimine çevirdi; tüm istekler yanlış adrese gidip 404 aldı. Bu çalıştırma geçersiz
+  sayılıp silindi, `MSYS_NO_PATHCONV=1` ile tekrarlandı. Tablodaki sonuçlar ikinci çalıştırmanındır.
+
+**Canlı serviste hata doğrulaması:** Yük testinden sonra API'den denenebilen hatalar, her biri için yeni
+hesap açılarak birkaç istekle (toplam ~40 istek) canlı serviste tekrar denendi:
+
+| Hata | İstek | Beklenen | Canlı servis | Sonuç |
+|------|-------|----------|--------------|-------|
+| H-01 | 20.000 TL yatırma (limit aşımı), sonra işlem geçmişi | FAILED kaydı | Boş liste | ✘ tekrarlandı |
+| H-02 | 0 TL yatırma | 400 | 200 | ✘ tekrarlandı |
+| H-03 | FROZEN hesaptan 100 TL çekim | 409 | 200 | ✘ tekrarlandı |
+| H-04 | FROZEN hedefe 100 TL transfer | 409 | 200 | ✘ tekrarlandı |
+| H-05 | Aynı hesaba transfer | 400 | 200 | ✘ tekrarlandı |
+| H-06 | FROZEN hesabı tekrar dondurma | 409 | 200 | ✘ tekrarlandı |
+| H-07 | 1.000 TL bakiyeli hesabı kapatma | 409 | 200 | ✘ tekrarlandı |
+| H-08 | 1.000 TL STANDARD hesapta faiz | 1.002,50 | 1.002,00 | ✘ tekrarlandı |
+| H-09 | −100 TL başlangıç bakiyesi | 400 | 201 | ✘ tekrarlandı |
+| H-10 | PREMIUM'dan 20.000 TL çekim | 200 | 422 | ✘ tekrarlandı |
+| H-11 | 500 TL bakiyeden 500 TL çekim | 200 | 422 | ✘ tekrarlandı |
+| H-14 | `GET /api/accounts/0000000001` | 404 | 200 | ✘ tekrarlandı |
+| H-15 | JMeter Senaryo A ve B | Bakiye tutarlı | %35 kayıp, 60 TL kayıp | ✘ tekrarlandı |
+
+H-12 (önceki günlerin çekimleri) ve H-13 (numara çakışması) API'den doğrulanamaz: biri tarihin
+ilerlemesini, diğeri 9 milyarda bir olasılıklı çakışmayı gerektirir. Bunlar beyaz kutu testleriyle
+kanıtlanmıştır (Bölüm 3).
 
 ---
 
@@ -666,7 +732,8 @@ Summary sayfasındaki `@hata` özeti (adım 6'nın çıktısı):
 > **Doğrulama durumu:** H-01 ve H-02 hem Postman (API) hem JUnit (servis katmanı) ile doğrulandı.
 > H-02, H-05, H-07, H-09 ve H-14 ayrıca Postman koleksiyonunun 2. klasöründe (API-18 … API-22) API
 > üzerinden doğrulandı (Bölüm 6.2); H-14 ayrıca MockMvc ile yakalandı (Bölüm 6.1). Diğerleri servis
-> katmanında JUnit ile doğrulanmıştır; canlı servis doğrulaması yapıldıkça bu bölüme eklenecektir.
+> katmanında JUnit ile doğrulanmıştır. **Canlı serviste** H-12 ve H-13 dışındaki 13 hatanın tamamı
+> tekrarlandı (Bölüm 7.4).
 > Her hatanın yakalayan testi `@Tag("hata")` ile işaretlidir.
 
 ### H-01 — Reddedilen işlemlerde FAILED işlem kaydı oluşmuyor
