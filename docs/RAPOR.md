@@ -4,7 +4,7 @@
 **Öğrenci No:** 24010903100
 **Tarih:** 18 Aralık 2026
 **Repo URL (Kısım 1):** https://github.com/GlaV1/bil002-bankaccount-24010903100
-**Repo URL (Kısım 2, Selenium + Cucumber):**
+**Repo URL (Kısım 2, Selenium + Cucumber):** https://github.com/GlaV1/bil002-selenium-cucumber-24010903100
 
 ---
 
@@ -998,3 +998,96 @@ aşaması bittikten sonra, başka tekniklerle bulundu.
    Bölüm 3.3 sonradan düzeltilmek zorunda kalındı.
 5. **Canlı servisi erken kullanırdım.** Yerel ve canlı ortam farkı (ağ gecikmesi, örneğin süreli
    açık kalması) son günlere bırakılınca risk oluşturuyor.
+
+---
+
+# KISIM 2 — Selenium + Cucumber (Web Otomasyonu)
+
+**Repo:** https://github.com/GlaV1/bil002-selenium-cucumber-24010903100
+(Java 17, Maven, Selenium 4.27, Cucumber 7.18, JUnit 5; feature dosyaları Türkçe Gherkin, `# language: tr`)
+
+## K2.1 Seçilen Uygulama
+
+- **Site:** https://the-internet.herokuapp.com
+- **Neden seçildi:**
+  - Test otomasyonu alıştırması için yapılmış, herkese açık ve kararlı bir site; CAPTCHA, 2FA veya ödeme yok.
+  - Giriş için yalnızca sitenin kendi demo hesabı (`tomsmith` / `SuperSecretPassword!`, giriş sayfasında yazılı)
+    kullanılır.
+  - **Dynamic Loading** sayfaları, içeriği geç gelen bir arayüzde açık beklemenin (explicit wait) gerekliliğini
+    doğrudan gösterir.
+  - Birbirinden farklı üç işlev sunar.
+- **Test edilen akışlar:**
+  1. Giriş ve oturum: `/login` → `/secure` → çıkış, geçersiz giriş, yetkisiz erişim
+  2. Dinamik içerik: `/dynamic_loading/1` (gizli eleman) ve `/dynamic_loading/2` (sonradan eklenen eleman)
+  3. Açılır menü: `/dropdown`
+
+## K2.2 Senaryo Tablosu
+
+| Feature Dosyası | Senaryo Sayısı | Pozitif/Negatif | Scenario Outline? | Kısa Açıklama |
+|-----------------|---------------:|-----------------|-------------------|---------------|
+| `giris.feature` | 8 | 2 pozitif / 6 negatif | ✔ 5 satır | Geçerli giriş; geçersiz giriş (kayıtsız kullanıcı, yanlış şifre, büyük harf, boş şifre, iki alan boş); çıkış; giriş yapmadan `/secure` erişimi |
+| `dinamik_yukleme.feature` | 4 | 2 pozitif / 2 negatif | ✔ 2 satır | Başlat'tan sonra "Hello World!" yüklenir (iki örnek); başlatmadan önce metin görünmez (1. örnekte gizli, 2. örnekte DOM'da yok) |
+| `acilir_menu.feature` | 4 | 4 pozitif | ✔ 2 satır | Başlangıçta seçim yok ve 3 seçenek; Option 1 / Option 2 seçimi; seçimi değiştirme |
+| **Toplam** | **16** | **8 / 8** | **3** | |
+
+Geçersiz giriş satırları denklik sınıfı mantığıyla seçildi (geçerli ad + yanlış şifre, geçersiz ad, boş alan,
+harf duyarlılığı). Beklenen mesajlar yazılmadan önce sitede tek tek denenip doğrulandı.
+
+## K2.3 Page Object Model Yapısı
+
+| Page Sınıfı | Sorumluluğu (hangi sayfa/eleman) |
+|-------------|----------------------------------|
+| `BasePage` (soyut) | Tüm sayfaların atası. `WebDriverWait` (10 sn) ve bekleyen yardımcılar: `gorunurBekle`, `tikla`, `yaz`, `metin`; sitenin her sayfasındaki bildirim kutusu (`#flash`) |
+| `LoginPage` | `/login`: kullanıcı adı, şifre, giriş düğmesi, başlık; `ac()`, `girisYap()`, `acikMi()` |
+| `SecureAreaPage` | `/secure`: başlık, çıkış bağlantısı; `acikMi()`, `cikisYap()`, `dogrudanGit()` |
+| `DynamicLoadingPage` | `/dynamic_loading/{1,2}`: Start düğmesi, yükleme çubuğu, sonuç; `baslat()`, `sonucuBekleVeOku()`, `sonucDomdaVarMi()` |
+| `DropdownPage` | `/dropdown`: `<select>` (Selenium `Select`); `sec()`, `seciliSecenek()`, `secenekSayisi()` |
+
+- Locator'lar (`By.id`, `By.cssSelector`) yalnızca page sınıflarında `private static final` alan olarak durur.
+  Adım tanımlarında (`GirisAdimlari`, `DinamikYuklemeAdimlari`, `AcilirMenuAdimlari`) hiç locator yoktur.
+- Yardımcı sınıflar: `TarayiciYonetici` (Chrome'u açar/kapatır, headless ayarı), `Hooks` (`@Before`: her
+  senaryoda temiz tarayıcı; `@After`: başarısız senaryoda ekran görüntüsü, ardından tarayıcıyı kapatma),
+  `CucumberTestRunner` (`@Suite` + `@SelectClasspathResource("features")`).
+
+## K2.4 Bekleme (Wait) Stratejisi
+
+- `Thread.sleep` hiçbir yerde yoktur. Örtük bekleme bilerek kapatıldı (`implicitlyWait(Duration.ZERO)`), çünkü
+  açık bekleme ile karışınca bekleme süreleri öngörülemez olur.
+- Tüm beklemeler `BasePage`'deki tek `WebDriverWait` (en fazla 10 sn) üzerinden yapılır:
+
+| Nerede | Koşul (`ExpectedConditions`) | Neden |
+|--------|------------------------------|-------|
+| Her eleman okuma/yazma (`gorunurBekle`, `yaz`, `metin`) | `visibilityOfElementLocated` | Eleman DOM'da olsa da görünmeden kullanılmasın |
+| Her tıklama (`tikla`) | `elementToBeClickable` | Görünür ama henüz etkin olmayan düğmeye tıklanmasın |
+| `SecureAreaPage.acikMi()` | `urlContains("/secure")` | Giriş sonrası yönlendirme bitmeden kontrol yapılmasın |
+| `DynamicLoadingPage.sonucuBekleVeOku()` | `invisibilityOfElementLocated(#loading)`, sonra `visibilityOf(#finish h4)` | Yükleme yaklaşık 5 sn sürer; sabit bekleme ya gereksiz yavaşlatır ya da süre yetmezse testi rastgele kırmızı yapar |
+
+- "Eleman olmamalı" kontrollerinde beklemeden `findElements(...)` kullanıldı; boş liste döndürür, istisna fırlatmaz.
+
+## K2.5 Karşılaşılan Sorunlar ve Çözümler
+
+| Sorun | Belirti | Çözüm |
+|-------|---------|-------|
+| Koşucu bulunamadı | `mvn test` → BUILD SUCCESS ama **0 test** | Surefire varsayılan olarak yalnızca `*Test` adlı sınıfları arar; `pom.xml`'e `<include>**/CucumberTestRunner.java</include>` eklendi |
+| Geç gelen içerik (dinamik yükleme) | Sonuç elemanı hemen yok ya da gizli | `invisibilityOf` + `visibilityOf` ile açık bekleme |
+| Olmayan elemanı kontrol etmek | `findElement` olmayan elemanda `NoSuchElementException` fırlatır | `findElements(...).isEmpty()` |
+| Bildirim metnine karışan "×" | `getText()` kapatma işaretini de döndürüyor | Yalnızca ilk satır alındı |
+| Tekrarlanan locator | `#flash` iki sayfada ayrı tanımlıydı | `BasePage`'e taşındı |
+| Testin gerçekten doğruladığından emin olmak | Tüm senaryolar ilk seferde yeşil | Bir beklenen mesaj bilerek bozuldu: senaryo `expected: <Yanlis beklenen mesaj> but was: <You logged into a secure area!>` ile kırmızı oldu, ekran görüntüsü `target/ekran-goruntuleri/` altına kaydedildi; değişiklik geri alındı |
+
+## K2.6 Çalıştırma Sonucu
+
+```
+mvn test -Dheadless=true
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+![Cucumber HTML raporu](img/kisim2-cucumber-raporu.png)
+
+- Yerelde (Windows 11, Chrome) ve GitHub Actions'ta (Ubuntu, headless Chrome) **16/16 senaryo geçti**.
+- Cucumber HTML raporu repoda `docs/cucumber-raporu.html` olarak duruyor; her push'ta CI tarafından da
+  artefakt olarak üretiliyor.
+- Bonus maddeler: başarısız senaryoda ekran görüntüsü (`Hooks`), `-Dheadless=true` parametresi, GitHub
+  Actions iş akışı (`.github/workflows/ui-testleri.yml`, README'de durum rozeti), Cucumber HTML raporu.
+
