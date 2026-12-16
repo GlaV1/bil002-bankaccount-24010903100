@@ -1,12 +1,21 @@
 # BIL 002 Dönem Projesi Test Raporu
 
-**Öğrenci Adı:** Serhat Ay
-**Öğrenci No:** 24010903100
-**Tarih:** 18 Aralık 2026
-**Repo URL (Kısım 1):** https://github.com/GlaV1/bil002-bankaccount-24010903100
-**Repo URL (Kısım 2, Selenium + Cucumber):** https://github.com/GlaV1/bil002-selenium-cucumber-24010903100
+**Sakarya Uygulamalı Bilimler Üniversitesi — BIL 002 Yazılım Doğrulama ve Sınama**
+
+| | |
+|---|---|
+| **Öğrenci Adı Soyadı** | Serhat Ay |
+| **Öğrenci No** | 24010903100 |
+| **Tarih** | 18 Aralık 2026 |
+| **Kısım 1 Repo URL (BankAccount)** | [https://github.com/GlaV1/bil002-bankaccount-24010903100](https://github.com/GlaV1/bil002-bankaccount-24010903100) |
+| **Kısım 2 Repo URL (Selenium + Cucumber)** | [https://github.com/GlaV1/bil002-selenium-cucumber-24010903100](https://github.com/GlaV1/bil002-selenium-cucumber-24010903100) |
+
+Bölüm 1–10 Kısım 1'i (BankAccount API testleri), en sondaki **Kısım 2** başlığı Selenium + Cucumber
+çalışmasını kapsar.
 
 ---
+
+# KISIM 1 — BankAccount API Testleri
 
 ## 1. Statik Test Sonuçları
 
