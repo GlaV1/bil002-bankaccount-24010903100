@@ -10,7 +10,7 @@
 | **Kısım 1 Repo URL (BankAccount)** | [https://github.com/GlaV1/bil002-bankaccount-24010903100](https://github.com/GlaV1/bil002-bankaccount-24010903100) |
 | **Kısım 2 Repo URL (Selenium + Cucumber)** | [https://github.com/GlaV1/bil002-selenium-cucumber-24010903100](https://github.com/GlaV1/bil002-selenium-cucumber-24010903100) |
 
-Bölüm 1–10 Kısım 1'i (BankAccount API testleri), en sondaki **Kısım 2** başlığı Selenium + Cucumber
+Bölüm 1–10 Kısım 1'i (BankAccount API testleri), en sondaki **Kısım 2** başlığı ise Selenium + Cucumber
 çalışmasını kapsar.
 
 ---
@@ -34,7 +34,7 @@ pom.xml değiştirilmedi, ek araçlar komut satırından bir kerelik çalıştı
 |---|------|-------------|---------------|------|-------|
 | 1 | PMD | `AccountService.java:200` | `UnusedFormalParameter`: `validateTransferParties(source, target)` metodunda `target` hiç kullanılmıyor | **Yüksek** | Hedef hesabın durumu kontrol edilmiyor demektir: **H-04**'ün kök nedeni (R-4.3) |
 | 2 | SpotBugs | `AccountService.java:172` | `ICAST_IDIV_CAST_TO_DOUBLE`: tam sayı bölmesinin sonucu `double`'a atanıyor | **Yüksek** | `longValue() * oran / 100 / 12` tam sayı bölmesi yapar, kuruşlar atılır: **H-08**'in kök nedeni (R-8.3–R-8.5) |
-| 3 | İnceleme | `Account.java:31` | Para tutarı `Double` ile tutuluyor | Orta | İkili kayan nokta 0,1 + 0,2 ≠ 0,3 sorununa açıktır; para için `BigDecimal` önerilir (bulunan hatalara doğrudan yol açmadı) |
+| 3 | İnceleme | `Account.java:31` | Para tutarı `Double` ile tutuluyor | Bilgi | Gereksinimler §2.1 bakiyeyi `Double` olarak tanımladığı için gereksinim ihlali değildir. Yine de ikili kayan nokta 0,1 + 0,2 ≠ 0,3 sorununa açıktır; para için `BigDecimal` önerilir (bulunan hatalara doğrudan yol açmadı) |
 | 4 | İnceleme | `Account.java` (sınıf) ve `AccountService.java:86,102,122,126` | `@Version` yok; bakiye oku-değiştir-yaz ile güncelleniyor | **Kritik** | Eşzamanlı isteklerde kayıp güncelleme: **H-15** (performans testiyle doğrulandı) |
 | 5 | İnceleme | `AccountController.java:51` | `.orElse(ResponseEntity.ok(null))` | Orta | Bulunamayan hesapta 404 yerine boş 200: **H-14** |
 | 6 | İnceleme | `AccountService.java:207` ve `:223` | `>=` karşılaştırmaları (`amount >= balance`, `total >= limit`) | Orta | Sınırın kendisi reddediliyor: **H-11**, **H-10** (BVA ile doğrulandı) |
@@ -44,6 +44,7 @@ pom.xml değiştirilmedi, ek araçlar komut satırından bir kerelik çalıştı
 | 10 | Checkstyle (sun/google) | tüm dosyalar | `FinalParameters` (125), `MissingJavadocMethod` (118), `Indentation` (545, google 2 boşluk ister) … | Bilgi | Stil kuralları; projenin kendi kuralı 4 boşluk ve Javadoc'suz yazımı seçtiği için gürültü sayıldı |
 
 **Yorum:**
+
 - Projenin kendi Checkstyle kuralı 0 ihlal verdi, ama bu yalnızca **biçim** doğruluğudur;
   hiçbir kasıtlı hatayı yakalamaz. Sıkı kural setlerindeki 1.200'e yakın bulgunun da neredeyse
   tamamı biçim gürültüsüdür.
@@ -59,7 +60,7 @@ pom.xml değiştirilmedi, ek araçlar komut satırından bir kerelik çalıştı
 
 > Tüm testler `src/test/java/tr/edu/sakarya/bil002/blackbox/AccountServiceBlackBoxTest.java`
 > dosyasındadır ve yalnızca Gereksinimler belgesine bakılarak yazılmıştır. Toplam 97 test
-> çalıştırması vardır (3 parametreli test); bunların 21'i `@Tag("hata")` ile işaretli olup 11 farklı
+> çalıştırması vardır (82 tekil test + 4 parametreli testin 15 çalıştırması); bunların 21'i `@Tag("hata")` ile işaretli olup 11 farklı
 > hatayı yakalar. **Sonuç sütunu:** ✔ = uygulama gereksinime uygun davrandı, ✘ = sapma bulundu
 > (hata numarası parantez içinde). Test ID'leri "Test Metodu" sütunundaki metot adlarıyla eşleşir.
 
@@ -227,16 +228,16 @@ kapatmak ve zamana/şansa bağlı kuralları sınamak için kod incelendi.
 
 | Satır | Kapsanmayan | Neden kapsanmadı | Kapatan test |
 |---|---|---|---|
-| `AccountService:79` (`deposit`) | `amount == null` | Kara kutuda gereksinimden türeyen bir null tutar senaryosu yazılmamıştı | `deposit_nullTutar_reddedilmeli` |
-| `AccountService:95` (`withdraw`) | `amount == null` | Aynı | `withdraw_nullTutar_reddedilmeli` |
-| `AccountService:110` (`transfer`) | `amount == null` | Aynı | `transfer_nullTutar_reddedilmeli` |
-| `AccountService:216` (`checkDailyWithdrawalLimit`) | PREMIUM, toplam < 20.000 (limit altı) | Kara kutuda PREMIUM hesapta normal bir çekim denenmemişti | `withdraw_gunlukLimitKontrol_premium` |
+| `AccountService:80` (`deposit`) | `amount == null` | Kara kutuda gereksinimden türeyen bir null tutar senaryosu yazılmamıştı | `deposit_nullTutar_reddedilmeli` |
+| `AccountService:96` (`withdraw`) | `amount == null` | Aynı | `withdraw_nullTutar_reddedilmeli` |
+| `AccountService:111` (`transfer`) | `amount == null` | Aynı | `transfer_nullTutar_reddedilmeli` |
+| `AccountService:223` (`checkDailyWithdrawalLimit`) | PREMIUM, toplam < 20.000 (limit altı) | Kara kutuda PREMIUM hesapta normal bir çekim denenmemişti | `withdraw_gunlukLimitKontrol_premium` |
 | `AccountService:62` (`findAccount`) | Metodun tamamı | Hiçbir kara kutu testi çağırmıyordu | `findAccount_mevcutHesap_doluDoner`, `findAccount_olmayanHesap_bosDoner` |
 | `AccountService:73` (`getAllAccounts`) | Metodun tamamı | Aynı | `getAllAccounts_yeniHesapListedeBulunur` |
 
 Şu an kapsanamayan dal yoktur.
 
-> **Önemli not:** %100 dal kapsamına rağmen kodda en az 13 hata bulunmaktadır. Kapsama yalnızca **var olan**
+> **Önemli not:** %100 dal kapsamına rağmen `service` paketinde 14 hata bulunmaktadır (H-01 – H-13 ve H-15). Kapsama yalnızca **var olan**
 > kodun çalıştırıldığını gösterir; **hiç yazılmamış kontrolleri** (örneğin hedef hesabın durumu, bakiye kontrolü
 > ya da tekrar dondurma engeli) göstermez. Bu yüzden kapsama tek başına kalite ölçüsü değildir.
 
@@ -525,8 +526,8 @@ yerelde (`mvn spring-boot:run`, `http://localhost:8080`) çalışırken Collecti
 ## 7. Performans Testi Sonuçları
 
 Test planı `performans/bankaccount-yuk-testi.jmx` (Apache JMeter 5.6.3). Sonuçlar
-`performans/sonuclar/yerel/` altındadır: ham sonuçlar `sonuc.csv`, JMeter HTML raporu `html-rapor/index.html`,
-çalışma günlüğü `jmeter.log`. Test GUI'siz modda çalıştırıldı:
+`performans/sonuclar/yerel/` altındadır: ham sonuçlar `sonuc.csv`, JMeter HTML raporu `html-rapor/index.html`.
+Test GUI'siz modda çalıştırıldı:
 
 ```
 jmeter -n -t performans/bankaccount-yuk-testi.jmx -Jusers=50 -Jduration=60 -Jrampup=10 -Jthink=100 \
@@ -577,7 +578,7 @@ doğrulaması (JSR223 Assertion) vardır.
   416 isteği sorunsuz karşıladı. Yanıt süreleri test boyunca düz seyretti; yük arttıkça bozulma gözlenmedi.
   (Uygulama ve JMeter aynı makinede, bellek içi H2 veritabanıyla çalıştı; ağ gecikmesi yoktur.)
 - **Eşzamanlılık ciddi bir hataya yol açtı (H-15).** Performans iyi, ancak **doğruluk** bozuluyor:
-  - Senaryo A'da yatırmaların tamamı `200 OK` aldı ve her biri için `SUCCESS` işlem kaydı oluştu, ama
+  - Senaryo A'da sunucuya ulaşan 12.604 yatırmanın tamamı `200 OK` aldı ve her biri için `SUCCESS` işlem kaydı oluştu, ama
     bakiyeye yansıyan para yalnızca %22'si. Kod bakiyeyi "oku → topla → yaz" şeklinde günceller
     (`account.setBalance(account.getBalance() + amount)`); kilit veya sürüm (`@Version`) kontrolü yoktur.
     Aynı anda okuyan iki istekten sonra yazan öncekinin güncellemesini ezer (**kayıp güncelleme**, *lost
@@ -635,6 +636,7 @@ yer `<TOKEN>` ile değiştirildi.
 | Senaryo B | 12 TL kayıp | 60 TL kayıp | Toplam para korunmuyor (G-5) |
 
 **Yorum:**
+
 - **Darboğaz yok.** 50 eşzamanlı kullanıcıda yanıt süreleri test boyunca düz kaldı (en kötü 345 ms, o da
   ilk istekte TLS bağlantısı kurulurken). Canlıda ölçülen sürenin neredeyse tamamı ağ gecikmesidir.
 - **H-15 canlı serviste de doğrulandı.** Kayıp güncelleme yerel ortama özgü değil; uygulamanın kendi
@@ -683,7 +685,9 @@ Actions'ta çalışır. Adımlar silinmedi; sırası:
 | 6 | Hata testleri özeti | Surefire XML'lerini sayıp Summary sayfasına yazar | Hayır |
 | 7 | JaCoCo raporu + artefaktlar | `jacoco-report`, `surefire-reports`, `checkstyle-report` yüklenir | Hayır |
 
-**Son çalışma:** commit `d37f091`, çalışma #10, süre 1 dk 10 sn, sonuç **Success**.
+**Ekran görüntüsündeki çalışma:** commit `d37f091`, çalışma #10, süre 1 dk 10 sn, sonuç **Success**. Bu commit'ten
+sonraki commit'ler (`5504b52`, `bc99947`, `82db6e1`, `7986e28`) yalnızca rapor, görsel ve performans sonuç
+dosyalarını değiştirir; `src/` altında değişiklik yoktur.
 
 ![GitHub Actions çalışması](img/ci-pipeline.png)
 
@@ -700,11 +704,13 @@ Actions'ta çalışır. Adımlar silinmedi; sırası:
 Summary sayfasındaki `@hata` özeti (adım 6'nın çıktısı):
 
 > **Bulunan hata testleri (@hata)**
+>
 > - Toplam: **42**
 > - Hatayı yakalayan (kırmızı): **42**
 > - Geçen (hata artık yakalanmıyor olabilir): **0**
 
 **Yorum:**
+
 - Ana test adımı 157/157 yeşil olduğu için pipeline yeşildir; `-DexcludedGroups=hata` sayesinde
   kasıtlı hataları gösteren testler pipeline'ı kırmızıya çevirmez ama silinmez de.
 - 42 `@hata` testinin **hepsi** kırmızı: her biri gerçekten bir hatayı yakalıyor. Bir gün geçen
@@ -792,7 +798,7 @@ Summary sayfasındaki `@hata` özeti (adım 6'nın çıktısı):
 | **İhlal edilen gereksinim** | R-4.3 ("her iki hesap da ACTIVE olmalıdır"), §4.3 (transfer alma ✘), §7 (409) |
 | **Yeniden üretme adımları** | 1) A hesabı aç (1000 TL), B hesabı aç. 2) B'yi dondur (ya da bakiye 0 iken kapat). 3) `POST /api/transactions/transfer` A → B, 100 TL. |
 | **Beklenen** | 409 Conflict; A'nın ve B'nin bakiyesi değişmez. |
-| **Gerçekleşen** | İstisna fırlatılmadı, transfer reddedilmedi. Bakiyelerin son durumu API/canlı servis doğrulamasında ayrıca kaydedilecek. |
+| **Gerçekleşen** | İstisna fırlatılmadı, transfer reddedilmedi. Canlı serviste de istek `200 OK` ile kabul edildi (Bölüm 7.4). |
 | **Yakalayan test** | `AccountServiceBlackBoxTest.transfer_hedefDondurulmus_reddedilmeli`, `transfer_hedefKapali_reddedilmeli`; BDD: `transfer.feature` "Aktif olmayan hedef hesaba transfer reddedilmeli" (dondurulmuş ve kapalı satırları) |
 | **Hangi teknikle bulundu** | Karar tablosu (kaynak durumu × hedef durumu); statik analizde PMD `UnusedFormalParameter` aynı kök nedeni gösterdi (Bölüm 1) |
 | **Etki seviyesi** | Yüksek: yasaklı işleme izin veriliyor (iş kuralı atlanıyor) |
@@ -857,7 +863,7 @@ Summary sayfasındaki `@hata` özeti (adım 6'nın çıktısı):
 | **İhlal edilen gereksinim** | R-1.4, §7 (negatif başlangıç bakiyesi → 400) |
 | **Yeniden üretme adımları** | `POST /api/accounts` gövde `{"ownerName":"Test","accountType":"STANDARD","initialBalance":-100}` |
 | **Beklenen** | 400 Bad Request; hesap oluşmaz. |
-| **Gerçekleşen** | Servis katmanında istisna fırlatılmadı, negatif bakiyeli hesap oluştu. API katmanındaki davranış ayrıca doğrulanacak. |
+| **Gerçekleşen** | Servis katmanında istisna fırlatılmadı, negatif bakiyeli hesap oluştu. API'de de `400` yerine `201 Created` döndü (Postman API-20, canlı servis Bölüm 7.4). |
 | **Yakalayan test** | `AccountServiceBlackBoxTest.createAccount_negatifBaslangicBakiyesi_reddedilmeli` (-0,01), `createAccount_negatifBaslangicBakiyesi_buyukDeger_reddedilmeli` (-100); BDD: `hesap_acma.feature` "Negatif başlangıç bakiyesiyle hesap açılmamalı" |
 | **Hangi teknikle bulundu** | Sınır Değer Analizi (-0,01) ve Denklik Sınıfı (-100): ikisi birlikte hatanın tüm negatif sınıfta olduğunu gösterdi |
 | **Etki seviyesi** | Yüksek: yasaklı girdiye izin veriliyor (iş kuralı atlanıyor) |
@@ -948,7 +954,7 @@ Summary sayfasındaki `@hata` özeti (adım 6'nın çıktısı):
 | Günlük çekim limiti | STANDARD için doğru. Transferler ve başarısız denemeler limite sayılmıyor (R-4.8, Bölüm 3) |
 | Durum geçişleri | §4.2'nin 11 satırından 8'i doğru çalışıyor (ST-01, 02, 03, 06, 07, 09, 10, 11); 3'ü hatalı (ST-04, 05, 08) |
 | Transfer atomikliği | Hedef hesap yoksa kaynaktan para düşmüyor (G-5); yetersiz bakiyede iki bakiye de korunuyor |
-| Hesap açma | Ad, tür doğrulamaları, bakiye varsayılanı, ACTIVE durum, 10 haneli benzersiz numara doğru |
+| Hesap açma | Ad, tür doğrulamaları, bakiye varsayılanı, ACTIVE durum doğru; numara 10 haneli ve 0 ile başlamıyor (benzersizlik garanti edilmiyor, bkz. H-13) |
 | İşlem geçmişi | Sıralama, boş liste, durumdan bağımsız sorgulama doğru |
 | Faiz | FROZEN/CLOSED hesapta reddi doğru; formül tam lira sonuçlarında doğru |
 
@@ -965,7 +971,7 @@ yakalayan testi `@hata` etiketli ve CI'da kırmızı (Bölüm 8).
 |--------|-----------------|-------------------|
 | Denklik sınıfı (EP) | H-01, H-03, H-09 | Geçersiz sınıfın kabul edilmesi (negatif bakiye, FROZEN hesaptan çekim), eksik kayıt |
 | Sınır değer analizi (BVA) | H-02, H-09, H-10, H-11 | `<` / `<=` karışıklığı: sınırın kendisinin yanlış tarafta kalması |
-| Karar tablosu | H-04, H-05 | Koşul **birleşimlerinin** atlanması (hedef durumu, aynı hesap) |
+| Karar tablosu | H-04, H-05, H-10 | Koşul **birleşimlerinin** atlanması (hedef durumu, aynı hesap); hesap türü × tutar tablosunda PREMIUM limit satırı |
 | Durum geçişi | H-03, H-06, H-07 | Yasak geçişlere izin verilmesi (FROZEN→FROZEN, bakiyeli kapatma) |
 | Gereksinim örnek tablosu | H-08 | Hesaplama/yuvarlama hatası |
 | Beyaz kutu (kod + kapsama) | H-12, H-13 | Kara kutuda görünmeyen gizli durum: tarih filtresi, rastgele numara çakışması |
@@ -978,7 +984,7 @@ yakalayan testi `@hata` etiketli ve CI'da kırmızı (Bölüm 8).
 
 - **H-12 ve H-13 → yalnızca beyaz kutu.** H-12 dünkü çekimlerin bugüne sayılmasıdır; testte tarih
   ilerletilemediği için kara kutudan görünmez, `getDailyWithdrawalTotal`'ı okuyunca görülür. H-13 ise
-  her yeni hesapta yaklaşık 9 milyarda bir olasılıklı çakışmadır; rastgele denemeyle yakalanmaz, kodda kontrolün **olmadığını**
+  iki hesap arasında yaklaşık 9 milyarda bir olasılıklı çakışmadır; rastgele denemeyle yakalanmaz, kodda kontrolün **olmadığını**
   görmek gerekir.
 - **H-14 → yalnızca entegrasyon testi.** Servis katmanı doğru çalışır (`findAccount` boş `Optional`
   döner); hata controller'daki `orElse(ok(null))` satırındadır. Servisi doğrudan çağıran birim
@@ -1004,9 +1010,9 @@ aşaması bittikten sonra, başka tekniklerle bulundu.
 3. **Test verisini baştan merkezileştirirdim.** Her testte yeni hesap açma kuralı doğru ama hesap açma
    kodu birkaç sınıfta tekrarlandı; ortak bir yardımcı sınıf (test fixture) daha az tekrar demek.
 4. **Rapor tablolarını testlerle birlikte doldururdum.** Satır numaraları TDD'den sonra kaydı ve
-   Bölüm 3.3 sonradan düzeltilmek zorunda kalındı.
-5. **Canlı servisi erken kullanırdım.** Yerel ve canlı ortam farkı (ağ gecikmesi, örneğin süreli
-   açık kalması) son günlere bırakılınca risk oluşturuyor.
+   Bölüm 3.3'ü sonradan düzeltmek zorunda kaldım.
+5. **Canlı servisi erken kullanırdım.** Yerel ve canlı ortam farkı (ağ gecikmesi, canlı örneğin ~180 dakika
+   sonra kapanması) son günlere bırakılınca risk oluşturuyor.
 
 ---
 
@@ -1018,6 +1024,7 @@ aşaması bittikten sonra, başka tekniklerle bulundu.
 ## K2.1 Seçilen Uygulama
 
 - **Site:** https://the-internet.herokuapp.com
+
 - **Neden seçildi:**
   - Test otomasyonu alıştırması için yapılmış, herkese açık ve kararlı bir site; CAPTCHA, 2FA veya ödeme yok.
   - Giriş için yalnızca sitenin kendi demo hesabı (`tomsmith` / `SuperSecretPassword!`, giriş sayfasında yazılı)
@@ -1026,6 +1033,7 @@ aşaması bittikten sonra, başka tekniklerle bulundu.
     doğrudan gösterir.
   - Birbirinden farklı üç işlev sunar.
 - **Test edilen akışlar:**
+
   1. Giriş ve oturum: `/login` → `/secure` → çıkış, geçersiz giriş, yetkisiz erişim
   2. Dinamik içerik: `/dynamic_loading/1` (gizli eleman) ve `/dynamic_loading/2` (sonradan eklenen eleman)
   3. Açılır menü: `/dropdown`
@@ -1034,10 +1042,13 @@ aşaması bittikten sonra, başka tekniklerle bulundu.
 
 | Feature Dosyası | Senaryo Sayısı | Pozitif/Negatif | Scenario Outline? | Kısa Açıklama |
 |-----------------|---------------:|-----------------|-------------------|---------------|
-| `giris.feature` | 8 | 2 pozitif / 6 negatif | ✔ 5 satır | Geçerli giriş; geçersiz giriş (kayıtsız kullanıcı, yanlış şifre, büyük harf, boş şifre, iki alan boş); çıkış; giriş yapmadan `/secure` erişimi |
-| `dinamik_yukleme.feature` | 4 | 2 pozitif / 2 negatif | ✔ 2 satır | Başlat'tan sonra "Hello World!" yüklenir (iki örnek); başlatmadan önce metin görünmez (1. örnekte gizli, 2. örnekte DOM'da yok) |
-| `acilir_menu.feature` | 4 | 4 pozitif | ✔ 2 satır | Başlangıçta seçim yok ve 3 seçenek; Option 1 / Option 2 seçimi; seçimi değiştirme |
-| **Toplam** | **16** | **8 / 8** | **3** | |
+| `giris.feature` | 4 (8 çalıştırma) | 2 pozitif / 6 negatif | ✔ 5 satır | Geçerli giriş; geçersiz giriş (kayıtsız kullanıcı, yanlış şifre, büyük harf, boş şifre, iki alan boş); çıkış; giriş yapmadan `/secure` erişimi |
+| `dinamik_yukleme.feature` | 3 (4 çalıştırma) | 2 pozitif / 2 negatif | ✔ 2 satır | Başlat'tan sonra "Hello World!" yüklenir (iki örnek); başlatmadan önce metin görünmez (1. örnekte gizli, 2. örnekte DOM'da yok) |
+| `acilir_menu.feature` | 3 (4 çalıştırma) | 4 pozitif | ✔ 2 satır | Başlangıçta seçim yok ve 3 seçenek; Option 1 / Option 2 seçimi; seçimi değiştirme |
+| **Toplam** | **10 (16 çalıştırma)** | **8 / 8** | **3** | |
+
+"Senaryo sayısı" dosyada yazılı `Senaryo` / `Senaryo taslağı` sayısıdır; parantez içindeki sayı, `Örnekler`
+satırlarıyla birlikte çalışan senaryo sayısıdır. Pozitif/negatif sayımı çalıştırma bazındadır.
 
 Geçersiz giriş satırları denklik sınıfı mantığıyla seçildi (geçerli ad + yanlış şifre, geçersiz ad, boş alan,
 harf duyarlılığı). Beklenen mesajlar yazılmadan önce sitede tek tek denenip doğrulandı.
@@ -1069,7 +1080,7 @@ harf duyarlılığı). Beklenen mesajlar yazılmadan önce sitede tek tek deneni
 | Her eleman okuma/yazma (`gorunurBekle`, `yaz`, `metin`) | `visibilityOfElementLocated` | Eleman DOM'da olsa da görünmeden kullanılmasın |
 | Her tıklama (`tikla`) | `elementToBeClickable` | Görünür ama henüz etkin olmayan düğmeye tıklanmasın |
 | `SecureAreaPage.acikMi()` | `urlContains("/secure")` | Giriş sonrası yönlendirme bitmeden kontrol yapılmasın |
-| `DynamicLoadingPage.sonucuBekleVeOku()` | `invisibilityOfElementLocated(#loading)`, sonra `visibilityOf(#finish h4)` | Yükleme yaklaşık 5 sn sürer; sabit bekleme ya gereksiz yavaşlatır ya da süre yetmezse testi rastgele kırmızı yapar |
+| `DynamicLoadingPage.sonucuBekleVeOku()` | `invisibilityOfElementLocated(#loading)`, sonra `metin()` üzerinden `visibilityOfElementLocated(#finish h4)` | Yükleme yaklaşık 5 sn sürer; sabit bekleme ya gereksiz yavaşlatır ya da süre yetmezse testi rastgele kırmızı yapar |
 
 - "Eleman olmamalı" kontrollerinde beklemeden `findElements(...)` kullanıldı; boş liste döndürür, istisna fırlatmaz.
 
@@ -1078,7 +1089,7 @@ harf duyarlılığı). Beklenen mesajlar yazılmadan önce sitede tek tek deneni
 | Sorun | Belirti | Çözüm |
 |-------|---------|-------|
 | Koşucu bulunamadı | `mvn test` → BUILD SUCCESS ama **0 test** | Surefire varsayılan olarak yalnızca `*Test` adlı sınıfları arar; `pom.xml`'e `<include>**/CucumberTestRunner.java</include>` eklendi |
-| Geç gelen içerik (dinamik yükleme) | Sonuç elemanı hemen yok ya da gizli | `invisibilityOf` + `visibilityOf` ile açık bekleme |
+| Geç gelen içerik (dinamik yükleme) | Sonuç elemanı hemen yok ya da gizli | `invisibilityOfElementLocated` + `visibilityOfElementLocated` ile açık bekleme |
 | Olmayan elemanı kontrol etmek | `findElement` olmayan elemanda `NoSuchElementException` fırlatır | `findElements(...).isEmpty()` |
 | Bildirim metnine karışan "×" | `getText()` kapatma işaretini de döndürüyor | Yalnızca ilk satır alındı |
 | Tekrarlanan locator | `#flash` iki sayfada ayrı tanımlıydı | `BasePage`'e taşındı |
